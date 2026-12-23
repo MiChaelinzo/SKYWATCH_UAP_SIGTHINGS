@@ -36,7 +36,7 @@
     "replicate": "^0.32.0",
     "serverless-mysql": "^1.5.5",
     "tailwind-merge": "^2.5.2",
-    "tailwindcss": "4.3.1",
+    "tailwindcss": "^3.4.17",
     "tailwindcss-animate": "^1.0.7",
     "tidb": "^0.1.0",
     "tls": "^0.0.1",
