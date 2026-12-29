@@ -59,9 +59,13 @@ async function fetchSightings(question) {
         .map(() => '(city LIKE ? OR state_provinces LIKE ? OR shape LIKE ?)')
         .join(' OR ');
       const params = terms.flatMap((t) => [`%${t}%`, `%${t}%`, `%${t}%`]);
+      const score = terms
+        .map(() => '((city = ?) * 10 + (city LIKE ? OR state_provinces LIKE ? OR shape LIKE ?))')
+        .join(' + ');
+      const scoreParams = terms.flatMap((t) => [t, `%${t}%`, `%${t}%`, `%${t}%`]);
       const [found] = await connection.query(
-        `SELECT ${COLUMNS} FROM UAP_Sightings.UAP_Sightings WHERE (${where}) AND city <> '' AND summary <> '' ORDER BY ${POSTED_DATE} DESC LIMIT 15`,
-        params
+        `SELECT ${COLUMNS} FROM UAP_Sightings.UAP_Sightings WHERE (${where}) AND city <> '' AND summary <> '' ORDER BY (${score}) DESC, ${POSTED_DATE} DESC LIMIT 15`,
+        [...params, ...scoreParams]
       );
       rows = found;
     }
