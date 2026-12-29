@@ -1,114 +1,100 @@
-import OpenAI from 'openai';
+// Sentinel AI chat — free, keyless providers with automatic fallback.
+// Primary: Kilo Gateway auto/free. Fallback: Pollinations Classic openai-fast.
+// No API key is required for either anonymous free tier.
 
-const openai = new OpenAI({
-    apiKey: process.env.NVIDIA_API_KEY,
-    baseURL: 'https://integrate.api.nvidia.com/v1',
-    // Optional: Add organization ID if needed
-    // organization: process.env.OPENAI_ORG_ID,
-});
-
-// Define a list of allowed models
-const allowedModels = [
-    'qwen/qwen2-7b-instruct',
-    'nvidia/llama-3.1-nemotron-51b-instruct',
-    'abacusai/dracarys-llama-3.1-70b-instruct',
-    'tokyotech-llm/llama-3-swallow-70b-instruct-v0.1',
-    'nvidia/nemotron-mini-4b-instruct',
-    'microsoft/phi-3.5-moe-instruct',
-    'meta/llama-3.2-3b-instruct',
-    'meta/llama-3.2-1b-instruct'
+const PROVIDERS = [
+  {
+    name: 'kilo-auto/free',
+    url: 'https://ai-gateway.kilo.ai/api/v1/chat/completions',
+    model: 'kilo-auto/free',
+  },
+  {
+    name: 'pollinations/openai-fast',
+    url: 'https://text.pollinations.ai/openai',
+    model: 'openai-fast',
+  },
 ];
 
-// --- Rate Limiting Placeholder (Conceptual) ---
-// In a real production application, you would implement robust rate limiting
-// to protect your API and manage costs. This is a placeholder.
-const rateLimit = async (req, res) => {
-    // Example: Basic in-memory rate limiting (not production-ready)
-    const clientIp = req.ip || req.socket.remoteAddress; // Get client IP
-    // ... (Implement your rate limiting logic here, e.g., using a counter, timestamp, etc.) ...
-    // ... (Check if clientIp has exceeded rate limit) ...
-    // if (rateLimitExceeded) {
-    //     res.status(429).json({ error: 'Too many requests, please try again later.' });
-    //     return true; // Indicate rate limit exceeded
-    // }
-    return false; // Rate limit not exceeded
-};
+const SYSTEM_PROMPT =
+  'You are Sentinel, the AI analyst for SkyWatch UAP Sightings. ' +
+  'Answer questions about UAP/UFO sightings, historical cases, and the SkyWatch database clearly and concisely. ' +
+  'Separate verified facts from speculation, and never invent sighting records, dates, or statistics. ' +
+  'If you do not know, say so.';
 
-// --- Conversation History Management (Conceptual Placeholder) ---
-// If you need to maintain conversation history, you would implement logic here
-// to store and retrieve messages for each user session.
-const conversationHistory = async (req, res, question, model, messages) => {
-    // Example: Basic in-memory history (not persistent, not scalable)
-    // const sessionId = req.session.id; // Or use a user ID if authenticated
-    // ... (Logic to store and retrieve 'messages' array associated with sessionId) ...
-    // ... (Append current user 'question' and AI response to history) ...
-    // ... (Optionally, trim history to a max length) ...
-    return messages; // Return the updated message history (or empty array for stateless)
-};
-
+async function callProvider(provider, messages) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 55000);
+  try {
+    const response = await fetch(provider.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: provider.model,
+        messages,
+        temperature: 0.5,
+        max_tokens: 900,
+      }),
+      signal: controller.signal,
+    });
+    const data = await response.json().catch(() => null);
+    const content = data?.choices?.[0]?.message?.content;
+    if (!response.ok || !content) {
+      throw new Error(
+        `${provider.name} failed (${response.status}): ${data?.error?.message || data?.message || 'empty response'}`
+      );
+    }
+    return { message: content.trim(), model: data.model || provider.model, provider: provider.name };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 export default async function handler(req, res) {
-    if (req.method === 'POST') {
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', ['POST']);
+    return res.status(405).json({ error: `Method ${req.method} Not Allowed` });
+  }
 
-        // --- Rate Limiting Check (Conceptual) ---
-        // if (await rateLimit(req, res)) { // Apply rate limiting
-        //     return; // Stop processing if rate limit exceeded
-        // }
+  const question = req.body?.question ?? req.body?.message;
+  if (typeof question !== 'string' || question.trim() === '') {
+    return res.status(400).json({ error: 'Please enter a question.' });
+  }
+  if (question.length > 4000) {
+    return res.status(400).json({ error: 'Question is too long (max 4000 characters).' });
+  }
 
-        try {
-            const { question, model, messages = [] } = req.body; // Accept 'messages' for history (optional)
+  const history = Array.isArray(req.body?.messages)
+    ? req.body.messages
+        .filter(
+          (m) =>
+            m &&
+            (m.role === 'user' || m.role === 'assistant') &&
+            typeof m.content === 'string' &&
+            m.content.trim() !== ''
+        )
+        .slice(-10)
+        .map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }))
+    : [];
 
-            // --- Request Logging ---
-            console.log(`Incoming Chat Request - Model: ${model}, Question: "${question.substring(0, 50)}...", IP: ${req.ip || req.socket.remoteAddress}`); // Log request
+  const messages = [
+    { role: 'system', content: SYSTEM_PROMPT },
+    ...history,
+    { role: 'user', content: question.trim() },
+  ];
 
-            // Input Validation: Enhanced validation (same as before)
-            if (!question) { /* ... validation checks ... */ }
-            if (typeof question !== 'string' || question.trim() === '') { /* ... validation checks ... */ }
-            if (!model) { /* ... validation checks ... */ }
-            if (typeof model !== 'string' || !allowedModels.includes(model)) { /* ... validation checks ... */ }
-
-            // --- Conversation History Handling (Conceptual) ---
-            // const updatedMessagesHistory = await conversationHistory(req, res, question, model, messages);
-            // const messagesForApi = updatedMessagesHistory ? updatedMessagesHistory : [{ role: 'user', content: question }];
-            const messagesForApi = [{ role: 'user', content: question }]; // No history for now - just current question
-
-            // OpenAI Chat Completions API Call with Streaming enabled
-            const stream = await openai.chat.completions.create({
-                model: model,
-                messages: messagesForApi, // Use messages for API call (history or just current question)
-                temperature: 0.5,
-                top_p: 1,
-                max_tokens: 900,
-                stream: true, // Enable streaming
-            });
-
-            // Set headers for Server-Sent Events (for streaming)
-            res.setHeader('Content-Type', 'text/event-stream');
-            res.setHeader('Cache-Control', 'no-cache, no-transform');
-            res.setHeader('Connection', 'keep-alive');
-
-            // Stream the response back to the client
-            for await (const part of stream) {
-                const content = part.choices[0]?.delta?.content || '';
-                if (content) {
-                    res.write(`data: ${content}\n\n`); // Format as Server-Sent Events
-                }
-            }
-            res.end(); // End the stream when complete
-
-            // --- Success Logging ---
-            console.log(`Successful API Response - Model: ${model}, Question: "${question.substring(0, 50)}..."`); // Log success
-
-        } catch (apiError) {
-            // Enhanced Error Handling: More specific error messages and logging (same as before)
-            console.error('Error fetching data from NVIDIA API:', apiError);
-
-            if (apiError instanceof OpenAI.APIError) { /* ... APIError handling ... */ }
-             else { /* ... Generic error handling ... */ }
-
-        }
-    } else {
-        res.setHeader('Allow', ['POST']);
-        res.status(405).end(`Method ${req.method} Not Allowed`);
+  const errors = [];
+  for (const provider of PROVIDERS) {
+    try {
+      const result = await callProvider(provider, messages);
+      return res.status(200).json(result);
+    } catch (error) {
+      console.error('Sentinel provider error:', error.message);
+      errors.push(error.message);
     }
+  }
+
+  return res.status(502).json({
+    error: 'Sentinel is temporarily unavailable on the free models. Please try again in a minute.',
+    detail: errors.join(' | '),
+  });
 }

@@ -12,36 +12,34 @@ export default function Chat() {
     const [input, setInput] = useState('');
     const [messages, setMessages] = useState([]);
     const [loading, setLoading] = useState(false);
-    const [selectedModel, setSelectedModel] = useState('nvidia/nemotron-mini-4b-instruct');
+    const [selectedModel, setSelectedModel] = useState('sentinel-free-auto');
 
     const Models = [
-        'qwen/qwen2-7b-instruct',
-        'nvidia/llama-3.1-nemotron-51b-instruct',
-        'abacusai/dracarys-llama-3.1-70b-instruct',
-        'tokyotech-llm/llama-3-swallow-70b-instruct-v0.1',
-        'nvidia/nemotron-mini-4b-instruct',
-        'microsoft/phi-3.5-moe-instruct',
-        'meta/llama-3.2-3b-instruct',
-        'meta/llama-3.2-1b-instruct'
+        'sentinel-free-auto'
     ];
 
     const handleSend = async () => {
-        if (!input) return;
+        const question = input.trim();
+        if (!question || loading) return;
         setLoading(true);
+        setInput('');
 
         try {
+            const history = messages.flatMap((msg) => [
+                { role: 'user', content: msg.user },
+                { role: 'assistant', content: msg.ai }
+            ]);
             const response = await axios.post('/api/chat', {
-                message: input,
-                senderId: 'user-chat-page',
-                roomId: 'ai-chat-room',
+                question,
+                messages: history,
                 model: selectedModel
             });
 
-            setMessages([...messages, { user: input, ai: response.data.message }]);
-            setInput('');
+            setMessages((prev) => [...prev, { user: question, ai: response.data.message }]);
         } catch (error) {
             console.error('Error sending message:', error);
-            setMessages([...messages, { user: input, ai: "Error: Could not send message." }]);
+            const detail = error.response?.data?.error;
+            setMessages((prev) => [...prev, { user: question, ai: detail || "Error: Could not send message. Please try again in a minute." }]);
         } finally {
             setLoading(false);
         }
@@ -96,7 +94,7 @@ export default function Chat() {
                             <SelectGroup label="Models">
                                 {Models.map((model, index) => (
                                     <SelectItem key={index} value={model} className="text-gray-300 font-sharetech hover:text-cyber-yellow">
-                                        {model}
+                                        Sentinel Free (auto)
                                     </SelectItem>
                                 ))}
                             </SelectGroup>

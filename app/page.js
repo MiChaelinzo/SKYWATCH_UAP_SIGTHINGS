@@ -129,8 +129,8 @@ export default function Page() {
             <li className="flex items-start gap-3">
               <span className="text-cyber-pink mt-1">▸</span>
               <span>
-                <strong className="text-cyber-pink">NVIDIA AI Sentinel:</strong>{' '}
-                Leveraging NVIDIA&apos;s advanced language models for real-time analysis based on historical data and machine learning algorithms.
+                <strong className="text-cyber-pink">AI Sentinel:</strong>{' '}
+                Free AI language models for real-time analysis based on historical UAP data, with automatic fallback if a provider is busy.
               </span>
             </li>
             <li className="flex items-start gap-3">
