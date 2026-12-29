@@ -56,11 +56,11 @@ async function fetchSightings(question) {
     let rows = [];
     if (terms.length) {
       const where = terms
-        .map(() => '(city LIKE ? OR state_provinces LIKE ? OR shape LIKE ?)')
+        .map(() => '(LOWER(city) LIKE ? OR LOWER(state_provinces) LIKE ? OR LOWER(shape) LIKE ?)')
         .join(' OR ');
       const params = terms.flatMap((t) => [`%${t}%`, `%${t}%`, `%${t}%`]);
       const score = terms
-        .map(() => '((city = ?) * 10 + (city LIKE ? OR state_provinces LIKE ? OR shape LIKE ?))')
+        .map(() => '((city = ?) * 10 + (LOWER(city) LIKE ? OR LOWER(state_provinces) LIKE ? OR LOWER(shape) LIKE ?))')
         .join(' + ');
       const scoreParams = terms.flatMap((t) => [t, `%${t}%`, `%${t}%`, `%${t}%`]);
       const [found] = await connection.query(
