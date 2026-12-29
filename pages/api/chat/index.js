@@ -54,9 +54,9 @@ async function fetchSightings(question) {
     let rows = [];
     if (terms.length) {
       const where = terms
-        .map(() => '(city LIKE ? OR state_provinces LIKE ? OR shape LIKE ? OR summary LIKE ?)')
+        .map(() => '(city LIKE ? OR state_provinces LIKE ? OR shape LIKE ?)')
         .join(' OR ');
-      const params = terms.flatMap((t) => [`%${t}%`, `%${t}%`, `%${t}%`, `%${t}%`]);
+      const params = terms.flatMap((t) => [`%${t}%`, `%${t}%`, `%${t}%`]);
       const [found] = await connection.query(
         `SELECT ${COLUMNS} FROM UAP_Sightings.UAP_Sightings WHERE (${where}) AND city <> '' AND summary <> '' ORDER BY ${POSTED_DATE} DESC LIMIT 15`,
         params
@@ -66,10 +66,7 @@ async function fetchSightings(question) {
     const [recent] = await connection.query(
       `SELECT ${COLUMNS} FROM UAP_Sightings.UAP_Sightings WHERE city <> '' AND summary <> '' ORDER BY ${POSTED_DATE} DESC LIMIT 10`
     );
-    const [[stats]] = await connection.query(
-      `SELECT COUNT(*) AS total, MAX(${POSTED_DATE}) AS latest_posted FROM UAP_Sightings.UAP_Sightings`
-    );
-    return { rows, recent, stats };
+    return { rows, recent };
   } finally {
     await connection.end().catch(() => {});
   }
@@ -86,7 +83,7 @@ function formatRows(rows) {
 
 async function callProvider(provider, messages) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 55000);
+  const timeout = setTimeout(() => controller.abort(), 30000);
   try {
     const response = await fetch(provider.url, {
       method: 'POST',
@@ -95,7 +92,7 @@ async function callProvider(provider, messages) {
         model: provider.model,
         messages,
         temperature: 0.5,
-        max_tokens: 900,
+        max_tokens: 600,
       }),
       signal: controller.signal,
     });
@@ -142,10 +139,9 @@ export default async function handler(req, res) {
   let dbContext = 'Database lookup failed this time; answer generally and say the database lookup failed, not that you have no access.';
   let grounded = false;
   try {
-    const { rows, recent, stats } = await fetchSightings(question);
+    const { rows, recent } = await fetchSightings(question);
     grounded = true;
     dbContext =
-      `SkyWatch database: ${stats.total} records, latest posted ${stats.latest_posted ? new Date(stats.latest_posted).toISOString().slice(0, 10) : 'unknown'}.\n` +
       (rows.length
         ? `Records matching the question (newest first):\n${formatRows(rows)}\n`
         : 'No records matched the question keywords.\n') +
