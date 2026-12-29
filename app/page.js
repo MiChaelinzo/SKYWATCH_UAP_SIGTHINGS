@@ -67,6 +67,11 @@ export default function Page() {
                 AI Sentinel
               </button>
             </Link>
+            <Link href="/Donate">
+              <button className="relative px-6 py-2 font-rajdhani font-bold uppercase tracking-wider text-cyber-pink border border-cyber-pink hover:bg-cyber-pink/10 transition-all duration-200 text-lg">
+                Donate
+              </button>
+            </Link>
           </div>
         </div>
         <div className="grid place-items-center py-4 relative">
