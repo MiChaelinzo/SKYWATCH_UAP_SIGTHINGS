@@ -144,9 +144,11 @@ export default async function handler(req, res) {
 
   let dbContext = 'Database lookup failed this time; answer generally and say the database lookup failed, not that you have no access.';
   let grounded = false;
+  let matched = 0;
   try {
     const { rows, recent } = await fetchSightings(question);
     grounded = true;
+    matched = rows.length;
     dbContext =
       (rows.length
         ? `Records matching the question (newest first):\n${formatRows(rows)}\n`
@@ -166,7 +168,7 @@ export default async function handler(req, res) {
   for (const provider of PROVIDERS) {
     try {
       const result = await callProvider(provider, messages);
-      return res.status(200).json({ ...result, grounded });
+      return res.status(200).json({ ...result, grounded, matched });
     } catch (error) {
       console.error('Sentinel provider error:', error.message);
       errors.push(error.message);
