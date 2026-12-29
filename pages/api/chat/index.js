@@ -4,6 +4,8 @@
 
 import mysql from 'mysql2/promise';
 
+export const config = { maxDuration: 60 };
+
 const PROVIDERS = [
   {
     name: 'kilo-auto/free',
