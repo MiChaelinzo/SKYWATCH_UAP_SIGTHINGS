@@ -384,9 +384,20 @@ export default async function handler(req, res) {
           note: `The ${dataset} dataset is not available yet.`,
         });
       }
-      const { rows, total, cursorOf, offset } = await fetchDataset(
-        connection, dataset, params, cursor, limit + 1
-      );
+      let fetched;
+      try {
+        fetched = await fetchDataset(connection, dataset, params, cursor, limit + 1);
+      } catch (error) {
+        // Optional datasets (e.g. UFOSINT before its import) may not exist yet.
+        if (dataset === 'ufosint' || dataset === 'geipan') {
+          return res.status(200).json({
+            status: 'success', dataset, limit, total: 0, rows: [], nextCursor: null,
+            note: `The ${dataset} dataset is not available yet.`,
+          });
+        }
+        throw error;
+      }
+      const { rows, total, cursorOf, offset } = fetched;
       const page = rows.slice(0, limit);
       let nextCursor = null;
       if (rows.length > limit && page.length) {
