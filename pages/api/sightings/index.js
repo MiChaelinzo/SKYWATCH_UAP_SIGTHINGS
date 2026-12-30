@@ -22,8 +22,8 @@ const DATASETS = {
   hatch: {
     table: 'UAPSIGHTINGS_hatch_udb.UAPSIGHTINGS_hatch_udb_table',
     // Deliberately excludes the huge `key_vals` / `attributes` blobs.
-    columns: 'date, time, location, desc, type, ref, source, source_id',
-    searchColumns: ['location', 'desc', 'source', 'type'],
+    columns: 'date, time, location, `desc`, type, ref, source, source_id',
+    searchColumns: ['location', '`desc`', 'source', 'type'],
   },
 };
 
@@ -91,8 +91,8 @@ function buildFilters(dataset, params) {
 function keyset(dataset, cursor) {
   if (dataset === 'updb') {
     return {
-      order: 'ORDER BY CAST(id AS UNSIGNED) DESC',
-      clause: cursor && cursor.id != null ? 'CAST(id AS UNSIGNED) < ?' : null,
+      order: 'ORDER BY CAST(id AS SIGNED) DESC',
+      clause: cursor && cursor.id != null ? 'CAST(id AS SIGNED) < ?' : null,
       values: cursor && cursor.id != null ? [Number(cursor.id)] : [],
       cursorOf: (row) => ({ id: row.id }),
     };
@@ -107,13 +107,22 @@ function keyset(dataset, cursor) {
     };
   }
   // main has no id column; TiDB exposes _tidb_rowid on tables without an
-  // integer primary key. Caller falls back to offset if that errors.
+  // integer primary key. Keyset on (parsed event date, rowid) so newest
+  // sightings come first and junk/undated rows sink to the end.
+  // Caller falls back to offset if _tidb_rowid errors.
+  const parsedDate =
+    "COALESCE(STR_TO_DATE(event_date_time, '%Y-%m-%d'), STR_TO_DATE(event_date_time, '%m/%d/%y'), STR_TO_DATE(event_date_time, '%m/%d/%Y'), '0001-01-01')";
   return {
-    order: 'ORDER BY _tidb_rowid DESC',
-    clause: cursor && cursor.r != null ? '_tidb_rowid < ?' : null,
-    values: cursor && cursor.r != null ? [Number(cursor.r)] : [],
-    cursorOf: (row) => ({ r: row._rowid }),
+    order: `ORDER BY ${parsedDate} DESC, _tidb_rowid DESC`,
+    clause:
+      cursor && cursor.r != null
+        ? `(${parsedDate} < ? OR (${parsedDate} = ? AND _tidb_rowid < ?))`
+        : null,
+    values:
+      cursor && cursor.r != null ? [cursor.d || '0001-01-01', cursor.d || '0001-01-01', Number(cursor.r)] : [],
+    cursorOf: (row) => ({ d: row._event_date, r: row._rowid }),
     rowid: true,
+    parsedDate,
   };
 }
 
@@ -139,7 +148,7 @@ async function fetchDataset(connection, dataset, params, cursor, limitPlusOne) {
 
   const ks = keyset(dataset, cursor);
   const allWhere = ks.clause ? [...where, ks.clause] : where;
-  const selectCols = ks.rowid ? `_tidb_rowid AS _rowid, ${cfg.columns}` : cfg.columns;
+  const selectCols = ks.rowid ? `_tidb_rowid AS _rowid, DATE_FORMAT(${ks.parsedDate}, '%Y-%m-%d') AS _event_date, ${cfg.columns}` : cfg.columns;
   try {
     const [rows] = await connection.query(
       `SELECT ${selectCols} FROM ${cfg.table}${allWhere.length ? ` WHERE ${allWhere.join(' AND ')}` : ''}
@@ -211,7 +220,7 @@ export default async function handler(req, res) {
           offset != null ? { o: offset + page.length } : cursorOf(page[page.length - 1])
         );
       }
-      const clean = page.map(({ _rowid, ...rest }) => rest);
+      const clean = page.map(({ _rowid, _event_date, ...rest }) => rest);
       res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=3600');
       return res.status(200).json({ status: 'success', dataset, limit, total, rows: clean, nextCursor });
     }
