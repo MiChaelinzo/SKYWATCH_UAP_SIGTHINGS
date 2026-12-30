@@ -1,18 +1,19 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import axios from 'axios'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
-import AudioRecorder from './AudioRecorder';
-import ScreenShare from './ScreenShare';
-import LiveVideo from './LiveVideo';
+import { analyzeImages, fileToDataUrl } from './visionClient';
 
 export default function Chat() {
     const [input, setInput] = useState('');
     const [messages, setMessages] = useState([]);
     const [loading, setLoading] = useState(false);
     const [selectedModel, setSelectedModel] = useState('sentinel-free-auto');
+    const [image, setImage] = useState(null);
+    const [imageName, setImageName] = useState('');
+    const fileInputRef = useRef(null);
     const [proCode, setProCode] = useState(() =>
         typeof window !== 'undefined' ? localStorage.getItem('skywatch-pro-code') || '' : ''
     );
@@ -22,13 +23,49 @@ export default function Chat() {
         { value: 'sentinel-pro', label: 'Sentinel Pro — donors' }
     ];
 
+    const handleImage = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+            setMessages((prev) => [...prev, { user: file.name, ai: 'Please choose a JPG, PNG or WebP image.' }]);
+            return;
+        }
+        if (file.size > 4 * 1024 * 1024) {
+            setMessages((prev) => [...prev, { user: file.name, ai: 'Image is over 4MB — please resize or compress it first.' }]);
+            return;
+        }
+        try {
+            setImage(await fileToDataUrl(file));
+            setImageName(file.name);
+        } catch (err) {
+            setMessages((prev) => [...prev, { user: file.name, ai: err.message }]);
+        }
+    };
+
     const handleSend = async () => {
         const question = input.trim();
-        if (!question || loading) return;
+        if ((!question && !image) || loading) return;
         setLoading(true);
         setInput('');
+        const attachedImage = image;
+        const attachedName = imageName;
+        setImage(null);
+        setImageName('');
 
         try {
+            if (attachedImage) {
+                const result = await analyzeImages(
+                    [attachedImage],
+                    question || 'Analyse this image for a possible UAP sighting.',
+                    'photo-upload'
+                );
+                setMessages((prev) => [...prev, {
+                    user: (question || 'Analyse this image') + ` [photo: ${attachedName}]`,
+                    ai: result.message,
+                    image: attachedImage,
+                }]);
+                return;
+            }
             const history = messages.flatMap((msg) => [
                 { role: 'user', content: msg.user },
                 { role: 'assistant', content: msg.ai }
@@ -39,12 +76,15 @@ export default function Chat() {
                 model: selectedModel,
                 proCode: selectedModel === 'sentinel-pro' ? proCode.trim() : undefined
             });
-
             setMessages((prev) => [...prev, { user: question, ai: response.data.message }]);
         } catch (error) {
             console.error('Error sending message:', error);
-            const detail = error.response?.data?.error;
-            setMessages((prev) => [...prev, { user: question, ai: detail || "Error: Could not send message. Please try again in a minute." }]);
+            const detail = error.response?.data?.error || error.message;
+            setMessages((prev) => [...prev, {
+                user: question || `Analyse this image [photo: ${attachedName}]`,
+                ai: detail || "Error: Could not send message. Please try again in a minute.",
+                image: attachedImage || undefined,
+            }]);
         } finally {
             setLoading(false);
         }
@@ -66,9 +106,13 @@ export default function Chat() {
                                 <span className="text-cyber-cyan text-xs uppercase tracking-widest">User &gt;</span>
                                 <span className="text-gray-300 ml-2">{msg.user}</span>
                             </div>
+                            {msg.image && (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={msg.image} alt="Uploaded sighting" className="border border-cyber-cyan/30 max-w-xs my-2" />
+                            )}
                             <div>
                                 <span className="text-cyber-yellow text-xs uppercase tracking-widest">SkyWatch AI &gt;</span>
-                                <span className="text-gray-300 ml-2">{msg.ai}</span>
+                                <span className="text-gray-300 ml-2 whitespace-pre-wrap">{msg.ai}</span>
                             </div>
                             <div className="cyber-divider mt-3 opacity-30"></div>
                         </div>
@@ -125,33 +169,40 @@ export default function Chat() {
                     </div>
                 )}
 
+                <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleImage} />
+                {image && (
+                    <div className="mb-3 flex items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={image} alt="Image to analyse" className="border border-cyber-cyan/40 h-20" />
+                        <div>
+                            <p className="text-gray-400 font-sharetech text-xs">{imageName}</p>
+                            <button className="text-cyber-pink font-sharetech text-xs underline" onClick={() => { setImage(null); setImageName(''); }}>
+                                Remove image
+                            </button>
+                        </div>
+                    </div>
+                )}
+                <div className="flex flex-wrap gap-2">
+                <button
+                    className="cyber-btn"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={loading}
+                >
+                    📷 Attach Photo
+                </button>
                 <button
                     onClick={handleSend}
                     className={`cyber-btn ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}
                     disabled={loading}
                 >
-                    Transmit
+                    {image ? 'Analyse Photo' : 'Transmit'}
                 </button>
-            </div>
-
-            {/* Multimodal Features Section */}
-            <div className="my-8 p-4 border border-cyber-yellow/20 bg-cyber-gray text-gray-200">
-                <h2 className="text-xl font-orbitron font-semibold mb-4 text-cyber-cyan uppercase tracking-wider">
-                    <span className="text-cyber-yellow mr-2">▸</span>Multimodal Tools
-                </h2>
-
-                <div className="space-y-4">
-                    <div className="p-3 border border-cyber-yellow/10 bg-cyber-darker/50">
-                        <AudioRecorder />
-                    </div>
-                    <div className="p-3 border border-cyber-cyan/10 bg-cyber-darker/50">
-                        <ScreenShare />
-                    </div>
-                    <div className="p-3 border border-cyber-pink/10 bg-cyber-darker/50">
-                        <LiveVideo />
-                    </div>
                 </div>
+                <p className="text-xs text-gray-600 mt-2 font-sharetech">
+                    Attach a UFO/UAP photo (JPG/PNG/WebP, max 4MB) and Sentinel Vision will assess shape, lights and mundane explanations. It never claims proof of alien craft.
+                </p>
             </div>
+
         </div>
     );
 }

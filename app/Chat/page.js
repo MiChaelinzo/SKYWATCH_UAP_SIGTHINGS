@@ -5,6 +5,7 @@ import Chat from '@/components/Chat'
 import AudioRecorder from '@/components/AudioRecorder';
 import ScreenShare from '@/components/ScreenShare';
 import LiveVideo from '@/components/LiveVideo';
+import VideoUpload from '@/components/VideoUpload';
 
 export default function Page() {
     return (
@@ -17,7 +18,7 @@ export default function Page() {
                 <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold font-orbitron text-cyber-yellow text-glow-yellow">
                     SKYWATCH <span className="text-cyber-cyan text-glow-cyan">SENTINEL</span>
                 </h1>
-                <p className="text-gray-500 mt-2 font-sharetech uppercase tracking-widest text-sm">Multimodal AI Analysis &amp; Communication Suite</p>
+                <p className="text-gray-500 mt-2 font-sharetech uppercase tracking-widest text-sm">Text chat grounded in the sightings database · photo, video-frame, screen &amp; camera image analysis</p>
             </header>
 
             <main className="flex-grow flex flex-col lg:flex-row gap-6">
@@ -38,8 +39,11 @@ export default function Page() {
                     <div className="mb-6 p-3 border border-cyber-cyan/20 bg-cyber-darker/50">
                         <ScreenShare />
                     </div>
-                    <div className="p-3 border border-cyber-pink/20 bg-cyber-darker/50">
+                    <div className="mb-6 p-3 border border-cyber-pink/20 bg-cyber-darker/50">
                         <LiveVideo />
+                    </div>
+                    <div className="p-3 border border-cyber-yellow/20 bg-cyber-darker/50">
+                        <VideoUpload />
                     </div>
                 </aside>
             </main>
