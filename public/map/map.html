@@ -23,14 +23,19 @@
     <div id="status">Loading sightings…</div>
     <div id="map"></div>
     <script>
-        // Leaflet + CARTO dark tiles (OpenStreetMap data) — free, no API key.
-        // Replaced Mapbox GL: its token/style was unreliable and 18k individual
-        // DOM markers froze the page. Canvas circle markers render fast.
+        // Leaflet + Esri World Dark Gray Canvas tiles — keyless.
+        // CARTO basemaps now watermark tiles with "API KEY REQUIRED", and
+        // Mapbox GL's token/style was unreliable with 18k DOM markers
+        // freezing the page. Canvas circle markers render fast.
         const map = L.map('map', { renderer: L.canvas(), worldCopyJump: true })
             .setView([25, 10], 2);
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-            attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-            subdomains: 'abcd', maxZoom: 19
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
+            maxZoom: 16
+        }).addTo(map);
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
+            maxZoom: 16
         }).addTo(map);
 
         const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
