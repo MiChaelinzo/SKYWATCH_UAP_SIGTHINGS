@@ -19,7 +19,7 @@ export default function Page() {
           <div className="cyber-divider w-64 my-4"></div>
         </div>
         <p className="text-sm text-center text-gray-500 font-sharetech uppercase tracking-widest mb-6">
-          Main + UPDB + HATCH datasets, source-labelled — search &amp; scroll all records
+          Main + UPDB + HATCH + GEIPAN + Blue Book datasets, source-labelled — search &amp; scroll all records
         </p>
 
         <SightingsBrowser dataset="all" columns={dataTableColumns} searchPlaceholder="Search city, shape or description across all datasets" />

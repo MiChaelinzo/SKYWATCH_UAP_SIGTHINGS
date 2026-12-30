@@ -8,15 +8,17 @@ import Link from 'next/link';
 export default function Page() {
   const [threatLevel, setThreatLevel] = useState('MODERATE');
   const [sightingCount, setSightingCount] = useState(0);
+  const [datasetCount, setDatasetCount] = useState(3);
 
   useEffect(() => {
-    // Live record count across all three datasets from /api/stats.
+    // Live record count across all sighting datasets from /api/stats.
     // Datasets overlap, so this is records, not unique sightings.
     let timer;
     fetch('/api/stats')
       .then((response) => response.json())
       .then((data) => {
         const target = Number(data.totalRecords) || 0;
+        if (Number(data.datasetCount)) setDatasetCount(Number(data.datasetCount));
         if (!target) return;
         const duration = 2000;
         const step = target / (duration / 16);
@@ -35,7 +37,7 @@ export default function Page() {
   }, []);
 
   const stats = [
-    { label: 'RECORDS ACROSS 3 DATASETS', value: sightingCount ? sightingCount.toLocaleString() : '—', color: 'text-cyber-yellow' },
+    { label: `RECORDS ACROSS ${datasetCount} DATASETS`, value: sightingCount ? sightingCount.toLocaleString() : '—', color: 'text-cyber-yellow' },
     { label: 'ACTIVE ZONES', value: '2,847', color: 'text-cyber-cyan' },
     { label: 'AI MODELS', value: '8', color: 'text-cyber-pink' },
     { label: 'THREAT LEVEL', value: threatLevel, color: 'threat-moderate' },
@@ -58,7 +60,7 @@ export default function Page() {
           </h2>
           <p className="text-lg text-gray-400 text-justify py-4 tracking-wider font-rajdhani leading-relaxed">
             SkyWatch is the world&apos;s most comprehensive platform for exploring and reporting Unidentified Aerial Phenomena (UAP) sightings.
-            Combining a massive database of {sightingCount ? sightingCount.toLocaleString() : 'hundreds of thousands of'} records across three sighting datasets with cutting-edge AI image generation and powerful semantic search capabilities,
+            Combining a massive database of {sightingCount ? sightingCount.toLocaleString() : 'hundreds of thousands of'} records across {datasetCount} sighting datasets (including France&apos;s GEIPAN and Project Blue Book) with cutting-edge AI image generation and powerful semantic search capabilities,
             SkyWatch lets users dive deep into the mystery of UAPs, uncover hidden patterns, and contribute their own data to the ongoing search for answers.
           </p>
 

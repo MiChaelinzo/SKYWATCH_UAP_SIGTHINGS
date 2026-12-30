@@ -53,6 +53,10 @@ export default function Navbar() {
                             </div>
                         </Link>
 
+                        <Link href="/OfficialReleases">
+                            <span className="lg:inline-flex lg:w-auto w-full px-3 py-2 rounded items-center justify-center hover:text-cyber-yellow hover:bg-cyber-yellow/10 cursor-pointer transition-all duration-200 font-semibold uppercase tracking-widest text-sm">Official</span>
+                        </Link>
+
                         <Link href="/News">
                             <span className="lg:inline-flex lg:w-auto w-full px-3 py-2 rounded items-center justify-center hover:text-cyber-yellow hover:bg-cyber-yellow/10 cursor-pointer transition-all duration-200 font-semibold uppercase tracking-widest text-sm">News</span>
                         </Link>

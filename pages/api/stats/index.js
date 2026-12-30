@@ -1,6 +1,9 @@
-// Live record counts across all three SkyWatch TiDB datasets.
+// Live record counts across SkyWatch TiDB sighting datasets, plus
+// reference tables (official releases / government programmes).
 // Datasets overlap (e.g. NUFORC-derived reports appear in more than one),
 // so the total is records across datasets, not unique sightings.
+// Missing tables (e.g. an import landing in another cluster) are skipped
+// gracefully and reported under `unavailable`.
 
 import mysql from 'mysql2/promise';
 
@@ -10,6 +13,14 @@ const TABLES = {
   main: { label: 'Main sightings', table: 'UAP_Sightings.UAP_Sightings' },
   updb: { label: 'Beta / UPDB', table: 'UAPSIGHTINGS_1.uapsightings_1' },
   hatch: { label: 'HATCH archive', table: 'UAPSIGHTINGS_hatch_udb.UAPSIGHTINGS_hatch_udb_table' },
+  geipan: { label: 'GEIPAN (France, CNES)', table: 'GEIPAN.geipan_cases' },
+  bluebook: { label: 'Project Blue Book', table: 'BLUEBOOK.bluebook_cases' },
+};
+
+// Reference/context tables: counted separately, never in the sightings total.
+const REFERENCE_TABLES = {
+  official: { label: 'Official UAP releases', table: 'OFFICIAL.official_releases' },
+  government: { label: 'Government UFO programmes', table: 'GOVERNMENT.government_ufo_programmes' },
 };
 
 export default async function handler(req, res) {
@@ -25,31 +36,74 @@ export default async function handler(req, res) {
       connectTimeout: 10000,
     });
 
+    const count = async (table) => {
+      const [[row]] = await connection.query(`SELECT COUNT(*) AS records FROM ${table}`);
+      return Number(row.records);
+    };
+
     const datasets = {};
+    const unavailable = [];
     let totalRecords = 0;
     for (const [key, { label, table }] of Object.entries(TABLES)) {
-      const [[row]] = await connection.query(`SELECT COUNT(*) AS records FROM ${table}`);
-      const records = Number(row.records);
-      datasets[key] = { label, records };
-      totalRecords += records;
+      try {
+        const records = await count(table);
+        datasets[key] = { label, records };
+        totalRecords += records;
+      } catch (error) {
+        console.error(`Stats: ${key} unavailable:`, error.message);
+        unavailable.push(key);
+      }
+    }
+    if (!Object.keys(datasets).length) {
+      return res.status(502).json({ status: 'error', error: 'Dataset statistics temporarily unavailable' });
     }
 
-    const [updbBySource] = await connection.query(
-      `SELECT source, COUNT(*) AS records FROM ${TABLES.updb.table}
-       WHERE source <> '' GROUP BY source ORDER BY records DESC LIMIT 20`
-    );
-    const [hatchBySource] = await connection.query(
-      `SELECT source, COUNT(*) AS records FROM ${TABLES.hatch.table}
-       WHERE source <> '' GROUP BY source ORDER BY records DESC LIMIT 20`
-    );
+    const reference = {};
+    for (const [key, { label, table }] of Object.entries(REFERENCE_TABLES)) {
+      try {
+        reference[key] = { label, records: await count(table) };
+      } catch (error) {
+        console.error(`Stats: reference ${key} unavailable:`, error.message);
+        unavailable.push(key);
+      }
+    }
 
+    const bySource = {};
+    for (const key of ['updb', 'hatch']) {
+      if (!datasets[key]) continue;
+      try {
+        const [rows] = await connection.query(
+          `SELECT source, COUNT(*) AS records FROM ${TABLES[key].table}
+           WHERE source <> '' GROUP BY source ORDER BY records DESC LIMIT 20`
+        );
+        bySource[key] = rows;
+      } catch (error) {
+        console.error(`Stats: bySource ${key} failed:`, error.message);
+      }
+    }
+    if (datasets.geipan) {
+      try {
+        const [rows] = await connection.query(
+          `SELECT classification AS source, COUNT(*) AS records FROM ${TABLES.geipan.table}
+           WHERE classification <> '' GROUP BY classification ORDER BY records DESC LIMIT 20`
+        );
+        bySource.geipan = rows;
+      } catch (error) {
+        console.error('Stats: bySource geipan failed:', error.message);
+      }
+    }
+
+    const datasetCount = Object.keys(datasets).length;
     res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
     return res.status(200).json({
       status: 'success',
       totalRecords,
+      datasetCount,
       datasets,
-      bySource: { updb: updbBySource, hatch: hatchBySource },
-      note: 'Records across three datasets. Datasets overlap, so this is not a count of unique sightings.',
+      reference,
+      unavailable,
+      bySource,
+      note: `Records across ${datasetCount} sighting datasets. Datasets overlap, so this is not a count of unique sightings. Official releases and government programmes are reference tables and are not included in the total.`,
     });
   } catch (error) {
     console.error('Stats error:', error.message);

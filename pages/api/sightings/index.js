@@ -1,5 +1,6 @@
-// Unified server-paginated sightings API over all three TiDB datasets.
-// GET /api/sightings?dataset=main|updb|hatch|all&q=&city=&shape=&country=&year=&cursor=&limit=50
+// Unified server-paginated sightings API over the TiDB sighting datasets.
+// GET /api/sightings?dataset=main|updb|hatch|geipan|bluebook|all&q=&city=&shape=&country=&year=&cursor=&limit=50
+// Missing tables are skipped gracefully in dataset=all.
 // Keyset (cursor) pagination, displayed columns only, server-side search/filter.
 // Returns { rows, total, nextCursor, dataset, limit }.
 
@@ -25,6 +26,14 @@ const DATASETS = {
     columns: 'date, time, location, `desc`, type, ref, source, source_id',
     searchColumns: ['location', '`desc`', 'source', 'type'],
   },
+  geipan: {
+    table: 'GEIPAN.geipan_cases',
+    columns:
+      'case_id, classification, observation_date, city, department, region, summary, description, shape, colour, observation_time, witness_count',
+    searchColumns: ['city', 'department', 'region', 'summary', 'description', 'shape', 'classification'],
+  },
+  // bluebook is resolved at runtime (see resolveBluebook): the imported
+  // file's exact column names are not assumed.
 };
 
 function escapeLike(value) {
@@ -61,14 +70,21 @@ function buildFilters(dataset, params) {
   }
   if (params.city) {
     if (dataset === 'hatch') like('location', params.city);
-    else like('city', params.city);
+    else if (cfg.fields?.city) like(`\`${cfg.fields.city}\``, params.city);
+    else if (dataset !== 'bluebook') like('city', params.city);
   }
   if (params.shape) {
-    if (dataset === 'main') like('shape', params.shape);
+    if (dataset === 'main' || dataset === 'geipan') like('shape', params.shape);
     else if (dataset === 'hatch') like('type', params.shape);
+    else if (cfg.fields?.shape) like(`\`${cfg.fields.shape}\``, params.shape);
     // updb has no shape column; filter is ignored for that dataset.
   }
-  if (params.country && dataset === 'updb') {
+  if (params.country && dataset === 'geipan') {
+    // GEIPAN is France-only.
+    if (!/^(fr|france)$/i.test(params.country)) where.push('1 = 0');
+  } else if (params.country && cfg.fields?.country) {
+    like(`\`${cfg.fields.country}\``, params.country);
+  } else if (params.country && dataset === 'updb') {
     where.push('country = ?');
     values.push(params.country.toUpperCase());
   }
@@ -82,6 +98,12 @@ function buildFilters(dataset, params) {
     } else if (dataset === 'hatch') {
       where.push('(date LIKE ? OR date LIKE ?)');
       values.push(`%/${params.year.slice(2)}`, `%/${params.year}`);
+    } else if (dataset === 'geipan') {
+      where.push('YEAR(observation_date) = ?');
+      values.push(Number(params.year));
+    } else if (cfg.fields?.date) {
+      where.push(`CAST(\`${cfg.fields.date}\` AS CHAR) LIKE ?`);
+      values.push(`${params.year}%`);
     }
   }
   return { where, values };
@@ -113,6 +135,23 @@ function keyset(dataset, cursor) {
       clause: cursor && cursor.n != null ? `${num} < ?` : null,
       values: cursor && cursor.n != null ? [Number(cursor.n)] : [],
       cursorOf: (row) => ({ n: Number(String(row.source_id).split('_').pop()) }),
+    };
+  }
+  if (dataset === 'geipan') {
+    return {
+      order: 'ORDER BY observation_date DESC, case_id DESC',
+      clause: cursor && cursor.id != null ? '(observation_date, case_id) < (?, ?)' : null,
+      values: cursor && cursor.id != null ? [cursor.d || '0001-01-01', String(cursor.id)] : [],
+      cursorOf: (row) => ({ d: row.observation_date, id: row.case_id }),
+    };
+  }
+  if (dataset === 'bluebook') {
+    return {
+      order: 'ORDER BY _tidb_rowid DESC',
+      clause: cursor && cursor.r != null ? '_tidb_rowid < ?' : null,
+      values: cursor && cursor.r != null ? [Number(cursor.r)] : [],
+      cursorOf: (row) => ({ r: row._rowid }),
+      rowidOnly: true,
     };
   }
   // main has no id column; TiDB exposes _tidb_rowid on tables without an
@@ -164,6 +203,13 @@ async function fetchDataset(connection, dataset, params, cursor, limitPlusOne) {
          ${ks.order} LIMIT ${limitPlusOne}`,
         [...values, ...ks.values]
       );
+    } else if (ks.rowidOnly) {
+      const allWhere = ks.clause ? [...where, ks.clause] : where;
+      [rows] = await connection.query(
+        `SELECT _tidb_rowid AS _rowid, ${cfg.columns} FROM ${cfg.table}${allWhere.length ? ` WHERE ${allWhere.join(' AND ')}` : ''}
+         ${ks.order} LIMIT ${limitPlusOne}`,
+        [...values, ...ks.values]
+      );
     } else if (ks.rowid) {
       const innerCols = `${dataset === 'main' ? '_tidb_rowid AS _rowid, ' : ''}(YEAR(${ks.parsedDate}) * 10000 + MONTH(${ks.parsedDate}) * 100 + DAY(${ks.parsedDate})) AS _pd, ${cfg.columns}`;
       [rows] = await connection.query(
@@ -201,14 +247,77 @@ function normalize(dataset, row) {
       country: row.country, shape: '', description: row.description, source: row.source, datasetLabel: row.source ? `UPDB · ${row.source}` : 'UPDB',
     };
   }
+  if (dataset === 'geipan') {
+    return {
+      dataset, date: row.observation_date, city: row.city,
+      location: [row.department, row.region].filter(Boolean).join(', '),
+      country: 'France', shape: row.shape,
+      description: row.summary || row.description,
+      source: `GEIPAN class ${row.classification || '?'}`,
+      datasetLabel: `GEIPAN · class ${row.classification || '?'}`,
+    };
+  }
+  if (dataset === 'bluebook') {
+    const f = DATASETS.bluebook.fields || {};
+    const get = (k) => (f[k] ? row[f[k]] : '');
+    return {
+      dataset, date: get('date'), city: get('city'),
+      location: get('state') || get('location'), country: get('country') || 'USA',
+      shape: get('shape'), description: get('description') || get('summary'),
+      source: 'Project Blue Book', datasetLabel: 'Blue Book',
+    };
+  }
   return {
     dataset, date: row.date, city: '', location: row.location,
     country: '', shape: row.type, description: row.desc, source: row.source, datasetLabel: 'HATCH',
   };
 }
 
+// Discover BLUEBOOK.bluebook_cases columns at runtime; returns false if the
+// table is absent (import may have landed in another cluster).
+async function resolveBluebook(connection) {
+  if (DATASETS.bluebook) return true;
+  try {
+    const [cols] = await connection.query(
+      `SELECT COLUMN_NAME AS name FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = 'BLUEBOOK' AND TABLE_NAME = 'bluebook_cases'`
+    );
+    if (!cols.length) return false;
+    const names = cols.map((c) => c.name);
+    const pick = (...candidates) =>
+      names.find((n) => candidates.includes(n.toLowerCase())) ||
+      names.find((n) => candidates.some((c) => n.toLowerCase().includes(c)));
+    const fields = {
+      date: pick('date', 'sighting_date', 'event_date', 'observation_date', 'year'),
+      city: pick('city', 'town'),
+      state: pick('state', 'state_provinces', 'province'),
+      location: pick('location', 'place'),
+      country: pick('country'),
+      shape: pick('shape', 'type', 'object_type'),
+      description: pick('description', 'desc', 'narrative', 'details'),
+      summary: pick('summary', 'conclusion', 'evaluation', 'notes'),
+    };
+    const usable = names.filter((n) => !/blob|raw|json|key_vals|attributes/i.test(n)).slice(0, 20);
+    DATASETS.bluebook = {
+      table: 'BLUEBOOK.bluebook_cases',
+      columns: usable.map((n) => `\`${n}\``).join(', '),
+      searchColumns: usable
+        .filter((n) => /city|state|location|country|shape|type|desc|summary|conclusion|evaluation/i.test(n))
+        .map((n) => `\`${n}\``),
+      fields,
+    };
+    if (!DATASETS.bluebook.searchColumns.length) {
+      DATASETS.bluebook.searchColumns = usable.slice(0, 5).map((n) => `\`${n}\``);
+    }
+    return true;
+  } catch (error) {
+    console.error('Sightings: bluebook unavailable:', error.message);
+    return false;
+  }
+}
+
 export default async function handler(req, res) {
-  const dataset = ['main', 'updb', 'hatch', 'all'].includes(req.query.dataset)
+  const dataset = ['main', 'updb', 'hatch', 'geipan', 'bluebook', 'all'].includes(req.query.dataset)
     ? req.query.dataset
     : 'main';
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
@@ -233,7 +342,15 @@ export default async function handler(req, res) {
       connectTimeout: 10000,
     });
 
+    if (dataset === 'bluebook' || dataset === 'all') await resolveBluebook(connection);
+
     if (dataset !== 'all') {
+      if (!DATASETS[dataset]) {
+        return res.status(200).json({
+          status: 'success', dataset, limit, total: 0, rows: [], nextCursor: null,
+          note: `The ${dataset} dataset is not available yet.`,
+        });
+      }
       const { rows, total, cursorOf, offset } = await fetchDataset(
         connection, dataset, params, cursor, limit + 1
       );
@@ -249,28 +366,42 @@ export default async function handler(req, res) {
       return res.status(200).json({ status: 'success', dataset, limit, total, rows: clean, nextCursor });
     }
 
-    // dataset=all: interleaved browsing across main/updb/hatch so every
+    // dataset=all: interleaved browsing across all sighting datasets so every
     // dataset (incl. HATCH) is visible from the first page, source-labelled.
     // Each dataset keeps its own keyset cursor; page split ~evenly.
     const order = Object.keys(DATASETS);
     const cursors = (cursor && cursor.c) || {};
-    const perDataset = Math.max(1, Math.max(1, Math.floor(limit / order.length)));
+    const perDataset = Math.max(1, Math.ceil(limit / order.length));
     const buckets = [];
     let total = 0;
     let anyMore = false;
     const nextCursors = {};
     for (const ds of order) {
       if (cursors[ds] && cursors[ds].done) {
-        const { where, values } = buildFilters(ds, params);
-        const [[countRow]] = await connection.query(
-          `SELECT COUNT(*) AS total FROM ${DATASETS[ds].table}${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`,
-          values
-        );
-        buckets.push({ ds, rows: [], total: Number(countRow.total) });
+        let doneTotal = 0;
+        try {
+          const { where, values } = buildFilters(ds, params);
+          const [[countRow]] = await connection.query(
+            `SELECT COUNT(*) AS total FROM ${DATASETS[ds].table}${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`,
+            values
+          );
+          doneTotal = Number(countRow.total);
+        } catch (error) {
+          console.error(`Sightings: count skipped for ${ds}:`, error.message);
+        }
+        buckets.push({ ds, rows: [], total: doneTotal });
         nextCursors[ds] = { done: true };
         continue;
       }
-      const result = await fetchDataset(connection, ds, params, cursors[ds] || null, perDataset + 1);
+      let result;
+      try {
+        result = await fetchDataset(connection, ds, params, cursors[ds] || null, perDataset + 1);
+      } catch (error) {
+        console.error(`Sightings: skipping ${ds}:`, error.message);
+        buckets.push({ ds, rows: [], total: 0 });
+        nextCursors[ds] = { done: true };
+        continue;
+      }
       total = result.total; // placeholder overwritten below
       buckets.push({ ds, rows: result.rows.slice(0, perDataset).map((r) => normalize(ds, r)) });
       if (result.rows.length > perDataset) {
@@ -302,7 +433,7 @@ export default async function handler(req, res) {
       total,
       rows,
       nextCursor,
-      note: 'Interleaved across main, UPDB and HATCH datasets, which overlap; total is records, not unique sightings.',
+      note: 'Interleaved across the available sighting datasets (main, UPDB, HATCH, GEIPAN, Blue Book), which overlap; total is records, not unique sightings.',
     });
   } catch (error) {
     console.error('Sightings error:', error.message);
