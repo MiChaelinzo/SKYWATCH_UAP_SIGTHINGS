@@ -2,53 +2,17 @@
 
 import { DataTableColumnHeader } from '@/components/ui/data-table-column-header';
 
+const col = (accessorKey, title) => ({
+    accessorKey,
+    header: ({ column }) => <DataTableColumnHeader column={column} title={title} />,
+});
+
 export const dataTableColumns = [
-    {
-        accessorKey: 'month_year_of_event',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Month and Year' />
-        ),
-    },
-    {
-        accessorKey: 'event_date_time',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Event Date and Time' />
-        ),
-    },
-    {
-        accessorKey: 'city',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='City' />
-        ),
-    },
-    {
-        accessorKey: 'state_provinces',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='State Provinces' />
-        ),
-    },
-    {
-        accessorKey: 'shape',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Shape' />
-        ),
-    },
-    {
-        accessorKey: 'duration',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Duration' />
-        ),
-    },
-    {
-        accessorKey: 'summary',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Summary' />
-        ),
-    },
-    {
-        accessorKey: 'posted',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Posted at' />
-        ),
-    },
+    col('datasetLabel', 'Dataset / Source'),
+    col('date', 'Date'),
+    col('city', 'City'),
+    col('location', 'Location'),
+    col('country', 'Country'),
+    col('shape', 'Shape / Type'),
+    col('description', 'Description'),
 ];

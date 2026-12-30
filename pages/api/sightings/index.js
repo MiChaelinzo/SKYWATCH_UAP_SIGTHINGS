@@ -192,18 +192,18 @@ function normalize(dataset, row) {
   if (dataset === 'main') {
     return {
       dataset, date: row.event_date_time, city: row.city, location: row.state_provinces,
-      country: '', shape: row.shape, description: row.summary, source: 'Main',
+      country: '', shape: row.shape, description: row.summary, source: 'Main', datasetLabel: 'Main',
     };
   }
   if (dataset === 'updb') {
     return {
       dataset, date: row.date, city: row.city, location: row.district,
-      country: row.country, shape: '', description: row.description, source: row.source,
+      country: row.country, shape: '', description: row.description, source: row.source, datasetLabel: row.source ? `UPDB · ${row.source}` : 'UPDB',
     };
   }
   return {
     dataset, date: row.date, city: '', location: row.location,
-    country: '', shape: row.type, description: row.desc, source: row.source,
+    country: '', shape: row.type, description: row.desc, source: row.source, datasetLabel: 'HATCH',
   };
 }
 
@@ -249,43 +249,51 @@ export default async function handler(req, res) {
       return res.status(200).json({ status: 'success', dataset, limit, total, rows: clean, nextCursor });
     }
 
-    // dataset=all: lossless sequential keyset pagination across datasets
-    // (main, then updb, then hatch), normalized to a common row shape.
+    // dataset=all: interleaved browsing across main/updb/hatch so every
+    // dataset (incl. HATCH) is visible from the first page, source-labelled.
+    // Each dataset keeps its own keyset cursor; page split ~evenly.
     const order = Object.keys(DATASETS);
+    const cursors = (cursor && cursor.c) || {};
+    const perDataset = Math.max(1, Math.max(1, Math.floor(limit / order.length)));
+    const buckets = [];
     let total = 0;
+    let anyMore = false;
+    const nextCursors = {};
     for (const ds of order) {
-      const { where, values } = buildFilters(ds, params);
-      const [[countRow]] = await connection.query(
-        `SELECT COUNT(*) AS total FROM ${DATASETS[ds].table}${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`,
-        values
-      );
-      total += Number(countRow.total);
-    }
-    const rows = [];
-    let nextCursor = null;
-    let startIndex = cursor && Number.isInteger(cursor.i) ? cursor.i : 0;
-    let innerCursor = cursor && cursor.c ? cursor.c : null;
-    for (let i = startIndex; i < order.length && rows.length < limit; i += 1) {
-      const ds = order[i];
-      const remaining = limit - rows.length;
-      const result = await fetchDataset(connection, ds, params, innerCursor, remaining + 1);
-      const page = result.rows.slice(0, remaining);
-      page.forEach((row) => rows.push(normalize(ds, row)));
-      if (result.rows.length > remaining && page.length) {
-        nextCursor = encodeCursor({
-          i,
-          c:
-            result.offset != null
-              ? { o: result.offset + page.length }
-              : result.cursorOf(page[page.length - 1]),
-        });
-        break;
+      if (cursors[ds] && cursors[ds].done) {
+        const { where, values } = buildFilters(ds, params);
+        const [[countRow]] = await connection.query(
+          `SELECT COUNT(*) AS total FROM ${DATASETS[ds].table}${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`,
+          values
+        );
+        buckets.push({ ds, rows: [], total: Number(countRow.total) });
+        nextCursors[ds] = { done: true };
+        continue;
       }
-      innerCursor = null;
-      if (i === order.length - 1) nextCursor = null;
-      else if (rows.length >= limit) nextCursor = encodeCursor({ i: i + 1, c: null });
+      const result = await fetchDataset(connection, ds, params, cursors[ds] || null, perDataset + 1);
+      total = result.total; // placeholder overwritten below
+      buckets.push({ ds, rows: result.rows.slice(0, perDataset).map((r) => normalize(ds, r)) });
+      if (result.rows.length > perDataset) {
+        anyMore = true;
+        const pageRows = result.rows.slice(0, perDataset);
+        nextCursors[ds] = result.offset != null
+          ? { o: result.offset + pageRows.length }
+          : result.cursorOf(pageRows[pageRows.length - 1]);
+      } else {
+        nextCursors[ds] = { done: true };
+      }
+      buckets[buckets.length - 1].total = result.total;
     }
-
+    total = buckets.reduce((sum, b) => sum + b.total, 0);
+    const rows = [];
+    for (let i = 0; rows.length < limit; i += 1) {
+      let added = false;
+      for (const b of buckets) {
+        if (b.rows[i] && rows.length < limit) { rows.push(b.rows[i]); added = true; }
+      }
+      if (!added) break;
+    }
+    const nextCursor = anyMore ? encodeCursor({ c: nextCursors }) : null;
     res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
     return res.status(200).json({
       status: 'success',
@@ -294,7 +302,7 @@ export default async function handler(req, res) {
       total,
       rows,
       nextCursor,
-      note: 'Sequential across main, updb, hatch datasets, which overlap; total is records, not unique sightings.',
+      note: 'Interleaved across main, UPDB and HATCH datasets, which overlap; total is records, not unique sightings.',
     });
   } catch (error) {
     console.error('Sightings error:', error.message);

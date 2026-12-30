@@ -12,7 +12,7 @@ export default function page() {
                     GLOBAL MAP
                 </h1>
                 <h2 className="text-sm text-center text-gray-500 font-sharetech uppercase tracking-widest mt-2">
-                    3D Globe Visualization — HATCH Dataset
+                    Clustered Sightings — UPDB + HATCH Datasets
                 </h2>
                 <div className="cyber-divider w-64 my-4"></div>
             </div>

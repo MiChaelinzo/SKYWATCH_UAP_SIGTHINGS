@@ -1,5 +1,8 @@
 // Sentinel AI chat — free, keyless providers with automatic fallback,
-// grounded in the live SkyWatch TiDB sightings database.
+// grounded in the live SkyWatch TiDB sightings database. Relevant records
+// are pulled from all three datasets (main, UPDB, HATCH), labelled
+// [Main] / [UPDB:source] / [HATCH]; the datasets overlap, so the same
+// event may appear more than once.
 // Primary: Kilo Gateway auto/free. Fallback: Pollinations Classic openai-fast.
 
 import mysql from 'mysql2/promise';
@@ -41,13 +44,34 @@ const SYSTEM_PROMPT =
   'You are Sentinel, the AI analyst for SkyWatch UAP Sightings, running on the SkyWatch website. ' +
   'You DO have access to the live SkyWatch database: relevant records are provided to you below for every question. ' +
   'Never say you have no access to the database or to recent sightings. ' +
-  'When records are provided, answer from them, citing event date, city/state, shape and summary. ' +
-  'The most recent records provided are the latest in the database; if the newest is old, say that is the latest record in the database rather than claiming no access. ' +
+  'Records come from three datasets and each is labelled [Main], [UPDB:source] or [HATCH]. ' +
+  'When records are provided, answer from them, citing the dataset label (and source, where shown) plus event date, city/state, shape/type and summary for each record you mention. ' +
+  'The three datasets overlap, so the same event may appear in more than one of them; treat likely duplicates as one sighting, not separate corroboration, and never add record counts across datasets as if they were unique sightings. ' +
+  'The records provided are a matched sample, not the whole database: do not infer total counts or overall statistics from how many records are shown. ' +
+  'The most recent records provided are the latest in the main dataset; if the newest is old, say that is the latest record in the database rather than claiming no access. ' +
   'Separate verified facts from speculation, and never invent sighting records, dates, or statistics beyond the records provided.';
 
 const COLUMNS = 'event_date_time, city, state_provinces, shape, duration, summary, posted';
 const POSTED_DATE =
   "COALESCE(STR_TO_DATE(posted, '%Y-%m-%d'), STR_TO_DATE(posted, '%m/%d/%y'), STR_TO_DATE(posted, '%m/%d/%Y'))";
+// HATCH dates are text (M/D/YY[YY], possibly ISO); two-digit years pivot in
+// MySQL (00-69 -> 2000-2069), so shift future parsed dates back a century.
+const HATCH_RAW_DATE =
+  "(CASE WHEN date LIKE '____-__-__%' THEN STR_TO_DATE(date, '%Y-%m-%d') " +
+  "WHEN date LIKE '%/%/____%' THEN STR_TO_DATE(date, '%m/%d/%Y') " +
+  "ELSE STR_TO_DATE(date, '%m/%d/%y') END)";
+const HATCH_EVENT_DATE =
+  `(CASE WHEN ${HATCH_RAW_DATE} IS NULL THEN '0001-01-01' ` +
+  `WHEN ${HATCH_RAW_DATE} > CURDATE() THEN DATE_SUB(${HATCH_RAW_DATE}, INTERVAL 100 YEAR) ` +
+  `ELSE ${HATCH_RAW_DATE} END)`;
+
+// Matched-context budget is unchanged from the main-only version
+// (15 rows free / 30 Pro, plus 10 recent main records); it is now split
+// across the three datasets, main keeping the largest share.
+const MATCH_LIMITS = {
+  free: { main: 9, updb: 3, hatch: 3 },
+  pro: { main: 18, updb: 6, hatch: 6 },
+};
 
 const STOPWORDS = new Set(
   'what when where which who whom whose why how the a an and or of in on at to for from with about show tell give list find search sighting sightings ufo ufos uap recent latest newest last most any some please sentinel skywatch database records record'.split(' ')
@@ -57,6 +81,21 @@ function keywords(question) {
   return [...new Set(question.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/))]
     .filter((w) => w.length > 2 && !STOPWORDS.has(w))
     .slice(0, 5);
+}
+
+// Keyword match over a dataset's text columns. Terms come from keywords(),
+// which strips everything but [a-z0-9-], so they carry no LIKE wildcards.
+// Leading-% LIKE cannot use an index: each query is a scan of its table
+// (main ~135k, UPDB ~39k, HATCH ~18k rows), as the main-only version was.
+function matchClause(terms, columns, exactColumn) {
+  const anyColumn = columns.map((c) => `LOWER(${c}) LIKE ?`).join(' OR ');
+  const where = terms.map(() => `(${anyColumn})`).join(' OR ');
+  const params = terms.flatMap((t) => columns.map(() => `%${t}%`));
+  const score = terms
+    .map(() => `((${exactColumn} = ?) * 10 + (${anyColumn}))`)
+    .join(' + ');
+  const scoreParams = terms.flatMap((t) => [t, ...columns.map(() => `%${t}%`)]);
+  return { where, params, score, scoreParams };
 }
 
 async function fetchSightings(question, pro = false) {
@@ -71,38 +110,111 @@ async function fetchSightings(question, pro = false) {
   });
   try {
     const terms = keywords(question);
-    let rows = [];
+    const limits = pro ? MATCH_LIMITS.pro : MATCH_LIMITS.free;
+    const matched = { main: [], updb: [], hatch: [] };
+    const failures = [];
+    let successes = 0;
+
+    // One dataset failing (e.g. a renamed column) should not lose the
+    // grounding from the other two; only a total failure throws.
+    const run = async (dataset, sql, params) => {
+      try {
+        const [found] = await connection.query(sql, params);
+        successes += 1;
+        return found.map((r) => ({ ...r, _dataset: dataset }));
+      } catch (error) {
+        console.error(`Sentinel ${dataset} database error:`, error.message);
+        failures.push(dataset);
+        return [];
+      }
+    };
+
     if (terms.length) {
-      const where = terms
-        .map(() => '(LOWER(city) LIKE ? OR LOWER(state_provinces) LIKE ? OR LOWER(shape) LIKE ?)')
-        .join(' OR ');
-      const params = terms.flatMap((t) => [`%${t}%`, `%${t}%`, `%${t}%`]);
-      const score = terms
-        .map(() => '((city = ?) * 10 + (LOWER(city) LIKE ? OR LOWER(state_provinces) LIKE ? OR LOWER(shape) LIKE ?))')
-        .join(' + ');
-      const scoreParams = terms.flatMap((t) => [t, `%${t}%`, `%${t}%`, `%${t}%`]);
-      const [found] = await connection.query(
-        `SELECT ${COLUMNS} FROM UAP_Sightings.UAP_Sightings WHERE (${where}) AND city <> '' AND summary <> '' ORDER BY (${score}) DESC, ${POSTED_DATE} DESC LIMIT ${pro ? 30 : 15}`,
-        [...params, ...scoreParams]
+      const main = matchClause(terms, ['city', 'state_provinces', 'shape'], 'city');
+      matched.main = await run(
+        'main',
+        `SELECT ${COLUMNS} FROM UAP_Sightings.UAP_Sightings WHERE (${main.where}) AND city <> '' AND summary <> '' ORDER BY (${main.score}) DESC, ${POSTED_DATE} DESC LIMIT ${limits.main}`,
+        [...main.params, ...main.scoreParams]
       );
-      rows = found;
+
+      const updb = matchClause(terms, ['city', 'country', 'district', 'description'], 'city');
+      matched.updb = await run(
+        'updb',
+        `SELECT id, city, country, DATE_FORMAT(date, '%Y-%m-%d') AS date, date_detail, description, district, source, source_id
+         FROM UAPSIGHTINGS_1.uapsightings_1
+         WHERE (${updb.where}) AND (city <> '' OR description <> '')
+         ORDER BY (${updb.score}) DESC,
+           (CASE WHEN date IS NULL OR date > CURDATE() THEN '0001-01-01' ELSE date END) DESC
+         LIMIT ${limits.updb}`,
+        [...updb.params, ...updb.scoreParams]
+      );
+
+      const hatch = matchClause(terms, ['location', 'type', '`desc`'], 'location');
+      matched.hatch = await run(
+        'hatch',
+        `SELECT date, time, location, \`desc\`, type, ref, source, source_id
+         FROM UAPSIGHTINGS_hatch_udb.UAPSIGHTINGS_hatch_udb_table
+         WHERE (${hatch.where}) AND (location <> '' OR \`desc\` <> '')
+         ORDER BY (${hatch.score}) DESC, ${HATCH_EVENT_DATE} DESC
+         LIMIT ${limits.hatch}`,
+        [...hatch.params, ...hatch.scoreParams]
+      );
     }
-    const [recent] = await connection.query(
-      `SELECT ${COLUMNS} FROM UAP_Sightings.UAP_Sightings WHERE city <> '' AND summary <> '' ORDER BY ${POSTED_DATE} DESC LIMIT 10`
+
+    const recent = await run(
+      'main',
+      `SELECT ${COLUMNS} FROM UAP_Sightings.UAP_Sightings WHERE city <> '' AND summary <> '' ORDER BY ${POSTED_DATE} DESC LIMIT 10`,
+      []
     );
-    return { rows, recent };
+
+    if (!successes) {
+      throw new Error(`database lookup failed for: ${[...new Set(failures)].join(', ')}`);
+    }
+
+    // Interleave by rank (main, UPDB, HATCH, main, ...) so no dataset
+    // monopolises the top of the context; each dataset keeps its own
+    // relevance/date ordering. Total matched rows stay capped at 15/30.
+    const rows = [];
+    const cap = limits.main + limits.updb + limits.hatch;
+    for (let i = 0; rows.length < cap; i += 1) {
+      let added = false;
+      for (const dataset of ['main', 'updb', 'hatch']) {
+        if (matched[dataset][i]) {
+          rows.push(matched[dataset][i]);
+          added = true;
+        }
+      }
+      if (!added) break;
+    }
+
+    return {
+      rows,
+      recent,
+      matchedByDataset: {
+        main: matched.main.length,
+        updb: matched.updb.length,
+        hatch: matched.hatch.length,
+      },
+      failures: [...new Set(failures)],
+    };
   } finally {
     await connection.end().catch(() => {});
   }
 }
 
+function formatRow(r, i) {
+  if (r._dataset === 'updb') {
+    const place = [r.city, r.district, r.country].filter(Boolean).join(', ');
+    return `${i + 1}. [UPDB:${r.source || 'unknown'}] Event: ${r.date || r.date_detail || 'unknown'} | ${place || 'unknown location'} | Source ID: ${r.source_id || 'unknown'} | Description: ${String(r.description || '').slice(0, 300)}`;
+  }
+  if (r._dataset === 'hatch') {
+    return `${i + 1}. [HATCH] Event: ${r.date || 'unknown'}${r.time ? ' ' + r.time : ''} | ${r.location || 'unknown location'} | Type: ${r.type || 'unknown'} | Source: ${r.source || 'unknown'}${r.ref ? ' | Ref: ' + r.ref : ''} | Description: ${String(r.desc || '').slice(0, 300)}`;
+  }
+  return `${i + 1}. [Main] Event: ${r.event_date_time || 'unknown'} | ${r.city || ''}${r.state_provinces ? ', ' + r.state_provinces : ''} | Shape: ${r.shape || 'unknown'} | Duration: ${r.duration || 'unknown'} | Posted: ${r.posted || 'unknown'} | Summary: ${String(r.summary || '').slice(0, 300)}`;
+}
+
 function formatRows(rows) {
-  return rows
-    .map(
-      (r, i) =>
-        `${i + 1}. Event: ${r.event_date_time || 'unknown'} | ${r.city || ''}${r.state_provinces ? ', ' + r.state_provinces : ''} | Shape: ${r.shape || 'unknown'} | Duration: ${r.duration || 'unknown'} | Posted: ${r.posted || 'unknown'} | Summary: ${String(r.summary || '').slice(0, 300)}`
-    )
-    .join('\n');
+  return rows.map(formatRow).join('\n');
 }
 
 async function callProvider(provider, messages, maxTokens = 600) {
@@ -180,15 +292,20 @@ export default async function handler(req, res) {
   let dbContext = 'Database lookup failed this time; answer generally and say the database lookup failed, not that you have no access.';
   let grounded = false;
   let matched = 0;
+  let matchedByDataset = { main: 0, updb: 0, hatch: 0 };
   try {
-    const { rows, recent } = await fetchSightings(question, pro);
+    const { rows, recent, matchedByDataset: byDataset, failures } = await fetchSightings(question, pro);
     grounded = true;
     matched = rows.length;
+    matchedByDataset = byDataset;
     dbContext =
       (rows.length
-        ? `Records matching the question (newest first):\n${formatRows(rows)}\n`
-        : 'No records matched the question keywords.\n') +
-      `Most recent records in the database (newest first):\n${formatRows(recent)}`;
+        ? `Records matching the question, from three overlapping datasets (Main: ${byDataset.main}, UPDB: ${byDataset.updb}, HATCH: ${byDataset.hatch}; the same event may appear in more than one dataset):\n${formatRows(rows)}\n`
+        : 'No records matched the question keywords in any of the three datasets (Main, UPDB, HATCH).\n') +
+      (failures.length
+        ? `Note: the ${failures.join(', ')} dataset lookup failed this time, so coverage may be incomplete; mention that if it matters to the answer.\n`
+        : '') +
+      `Most recent records in the main dataset (newest first):\n${formatRows(recent)}`;
   } catch (error) {
     console.error('Sentinel database error:', error.message);
   }
@@ -211,7 +328,7 @@ export default async function handler(req, res) {
   for (const provider of pro ? PRO_PROVIDERS : PROVIDERS) {
     try {
       const result = await callProvider(provider, messages, pro ? 1500 : 600);
-      return res.status(200).json({ ...result, grounded, matched, pro });
+      return res.status(200).json({ ...result, grounded, matched, matchedByDataset, pro });
     } catch (error) {
       console.error('Sentinel provider error:', error.message);
       errors.push(error.message);

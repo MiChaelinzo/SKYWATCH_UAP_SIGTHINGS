@@ -9,24 +9,50 @@
         body { margin: 0; padding: 0; background: #050510; font-family: monospace; }
         #map { position: absolute; top: 0; bottom: 0; width: 100%; background: #050510; }
         #status {
-            position: absolute; z-index: 1000; top: 10px; left: 10px;
+            position: absolute; z-index: 1000; top: 10px; left: 10px; max-width: 70%;
             color: #00f0ff; background: rgba(5,5,16,.85); border: 1px solid rgba(0,240,255,.4);
-            padding: 6px 10px; font-size: 12px; letter-spacing: .15em; text-transform: uppercase;
+            padding: 6px 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+        }
+        #legend {
+            position: absolute; z-index: 1000; bottom: 24px; right: 10px;
+            color: #d6d6e6; background: rgba(5,5,16,.85); border: 1px solid rgba(255,214,0,.4);
+            padding: 8px 10px; font-size: 12px; line-height: 1.7;
+        }
+        #legend label { cursor: pointer; display: block; }
+        #legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+            margin: 0 4px 0 2px; vertical-align: middle; }
+        #legend .note { color: #8a8aa3; font-size: 10px; line-height: 1.4; margin-top: 4px; max-width: 230px; }
+        .cluster-label {
+            color: #fff; font: bold 11px monospace; text-align: center;
+            text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none;
         }
         .leaflet-popup-content-wrapper { background: #0a0a1a; color: #d6d6e6; border: 1px solid rgba(255,214,0,.4); border-radius: 0; }
         .leaflet-popup-tip { background: #0a0a1a; }
         .leaflet-popup-content h3 { color: #ffd600; margin: 0 0 4px; font-size: 14px; }
         .leaflet-popup-content p { margin: 2px 0; font-size: 12px; }
+        .leaflet-popup-content button {
+            margin-top: 6px; background: transparent; color: #00f0ff; cursor: pointer;
+            border: 1px solid rgba(0,240,255,.5); font-family: monospace; padding: 3px 8px;
+        }
     </style>
 </head>
 <body>
     <div id="status">Loading sightings…</div>
     <div id="map"></div>
+    <div id="legend">
+        <label><input type="checkbox" id="ds-updb" checked>
+            <span class="dot" style="background:#00f0ff"></span>UPDB <span id="count-updb"></span></label>
+        <label><input type="checkbox" id="ds-hatch" checked>
+            <span class="dot" style="background:#ffd600"></span>HATCH <span id="count-hatch"></span></label>
+        <div class="note">Clusters sized by report count; zoom in for individual
+            sightings. Datasets overlap — counts are records, not unique sightings.</div>
+    </div>
     <script>
         // Leaflet + Esri World Dark Gray Canvas tiles — keyless.
-        // CARTO basemaps now watermark tiles with "API KEY REQUIRED", and
-        // Mapbox GL's token/style was unreliable with 18k DOM markers
-        // freezing the page. Canvas circle markers render fast.
+        // Data comes from /api/map (bbox/zoom aggregation): UPDB clustered in
+        // SQL on TiDB, HATCH from a precomputed server-side extract. The old
+        // version downloaded the whole 23.7 MB hatch_udb.json and plotted
+        // ~18k markers; each pan/zoom now fetches a few KB of clusters.
         const map = L.map('map', { renderer: L.canvas(), worldCopyJump: true })
             .setView([25, 10], 2);
         L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
@@ -38,37 +64,123 @@
             maxZoom: 16
         }).addTo(map);
 
+        const COLORS = { updb: '#00f0ff', hatch: '#ffd600' };
+        const NAMES = { updb: 'UPDB', hatch: 'HATCH' };
+        const layer = L.layerGroup().addTo(map);
+        const status = document.getElementById('status');
         const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
             ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const fmt = (n) => n == null ? '?' : Number(n).toLocaleString();
 
-        (async () => {
-            const status = document.getElementById('status');
-            try {
-                const response = await fetch('./hatch_udb.json');
-                if (!response.ok) throw new Error('dataset HTTP ' + response.status);
-                const data = await response.json();
-                const entries = data.Hatch_UDB_Timeline || [];
-                let plotted = 0;
-                for (const entry of entries) {
-                    const ll = entry.key_vals && entry.key_vals.LatLong;
-                    if (!ll) continue;
-                    const [lat, lng] = ll.split(' ').map(parseFloat);
-                    if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
-                    L.circleMarker([lat, lng], {
-                        radius: 3, color: '#ffd600', weight: 1,
-                        fillColor: '#00f0ff', fillOpacity: 0.55
+        window.__zoomTo = (lat, lng) =>
+            map.setView([lat, lng], Math.min(map.getZoom() + 2, 12));
+
+        function selectedDataset() {
+            const updb = document.getElementById('ds-updb').checked;
+            const hatch = document.getElementById('ds-hatch').checked;
+            if (updb && hatch) return 'all';
+            if (updb) return 'updb';
+            if (hatch) return 'hatch';
+            return null;
+        }
+
+        function render(data) {
+            layer.clearLayers();
+            if (data.mode === 'clusters') {
+                const clusters = data.clusters || [];
+                // Count labels are DOM nodes; label everything when there are
+                // few clusters, only the big ones when there are many.
+                const labelAll = clusters.length <= 300;
+                for (const c of clusters) {
+                    const radius = Math.min(26, 6 + 4 * Math.log10(Math.max(1, c.count)));
+                    L.circleMarker([c.lat, c.lng], {
+                        radius, color: COLORS[c.dataset], weight: 1,
+                        fillColor: COLORS[c.dataset], fillOpacity: 0.45
                     }).bindPopup(
-                        `<h3>${esc(entry.location || 'Unknown location')}</h3>` +
-                        `<p>${esc(entry.date || '')}</p><p>${esc(entry.desc || '')}</p>`
-                    ).addTo(map);
-                    plotted++;
+                        `<h3>${fmt(c.count)} reports — ${NAMES[c.dataset]}</h3>` +
+                        `<p>Clustered sightings in this area. Zoom in to split it up.</p>` +
+                        `<button onclick="__zoomTo(${c.lat},${c.lng})">Zoom in</button>`
+                    ).addTo(layer);
+                    if (labelAll || c.count >= 20) {
+                        L.marker([c.lat, c.lng], {
+                            interactive: false,
+                            icon: L.divIcon({
+                                className: 'cluster-label',
+                                html: fmt(c.count),
+                                iconSize: [40, 14], iconAnchor: [20, 7]
+                            })
+                        }).addTo(layer);
+                    }
                 }
-                status.textContent = plotted.toLocaleString() + ' sightings plotted — HATCH dataset';
-            } catch (error) {
-                console.error('Error loading sightings:', error);
-                status.textContent = 'Failed to load sightings dataset';
+            } else {
+                for (const p of data.points || []) {
+                    const place = [p.city, p.country].filter(Boolean).join(', ') || 'Unknown location';
+                    L.circleMarker([p.lat, p.lng], {
+                        radius: 4, color: COLORS[p.dataset], weight: 1,
+                        fillColor: COLORS[p.dataset], fillOpacity: 0.6
+                    }).bindPopup(
+                        `<h3>${esc(place)}</h3>` +
+                        `<p>${esc(p.date || '')} · ${esc(p.source || NAMES[p.dataset])} (${NAMES[p.dataset]})</p>` +
+                        `<p>${esc(p.description || '')}</p>`
+                    ).addTo(layer);
+                }
             }
-        })();
+
+            const parts = [];
+            let truncated = false;
+            for (const ds of ['updb', 'hatch']) {
+                const d = data.datasets && data.datasets[ds];
+                const el = document.getElementById('count-' + ds);
+                if (!d) { el.textContent = ''; continue; }
+                el.textContent = `— ${fmt(d.inView)} in view / ${fmt(d.total)} mapped`;
+                if (d.inView != null) parts.push(`${fmt(d.inView)} ${NAMES[ds]}`);
+                truncated = truncated || d.truncated;
+            }
+            status.textContent =
+                (parts.length ? parts.join(' + ') + ' reports in view' : 'No reports in view') +
+                (data.mode === 'clusters' ? ' — clustered' : ' — individual sightings') +
+                (truncated ? ' · capped, zoom in for all' : '') +
+                (data.warning ? ' · ' + data.warning : '');
+        }
+
+        let seq = 0;
+        let inFlight = null;
+        async function load() {
+            const dataset = selectedDataset();
+            if (!dataset) {
+                layer.clearLayers();
+                status.textContent = 'Select a dataset';
+                return;
+            }
+            const b = map.getBounds();
+            const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
+                .map(n => n.toFixed(5)).join(',');
+            const mine = ++seq;
+            if (inFlight) inFlight.abort();
+            inFlight = new AbortController();
+            try {
+                const response = await fetch(
+                    `/api/map?bbox=${bbox}&zoom=${map.getZoom()}&dataset=${dataset}`,
+                    { signal: inFlight.signal });
+                if (!response.ok) throw new Error('map API HTTP ' + response.status);
+                const data = await response.json();
+                if (mine !== seq) return; // a newer pan/zoom superseded this
+                render(data);
+            } catch (error) {
+                if (error.name === 'AbortError' || mine !== seq) return;
+                console.error('Error loading map data:', error);
+                status.textContent = 'Failed to load sightings — pan or zoom to retry';
+            }
+        }
+
+        let timer = null;
+        map.on('moveend', () => {
+            clearTimeout(timer);
+            timer = setTimeout(load, 300);
+        });
+        document.getElementById('ds-updb').addEventListener('change', load);
+        document.getElementById('ds-hatch').addEventListener('change', load);
+        load();
     </script>
 </body>
 </html>

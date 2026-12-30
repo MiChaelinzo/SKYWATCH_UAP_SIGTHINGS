@@ -19,10 +19,10 @@ export default function Page() {
           <div className="cyber-divider w-64 my-4"></div>
         </div>
         <p className="text-sm text-center text-gray-500 font-sharetech uppercase tracking-widest mb-6">
-          Search &amp; scroll for detailed incident reports
+          Main + UPDB + HATCH datasets, source-labelled — search &amp; scroll all records
         </p>
 
-        <SightingsBrowser dataset="main" columns={dataTableColumns} searchPlaceholder="Search city, shape or summary across all records" />
+        <SightingsBrowser dataset="all" columns={dataTableColumns} searchPlaceholder="Search city, shape or description across all datasets" />
 
       </div>
       <div className="mx-4 md:mx-8 mt-8">
