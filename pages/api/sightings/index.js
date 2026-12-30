@@ -74,8 +74,8 @@ function buildFilters(dataset, params) {
   }
   if (params.year && /^\d{4}$/.test(params.year)) {
     if (dataset === 'main') {
-      where.push('month_year_of_event LIKE ?');
-      values.push(`%/${params.year}`);
+      where.push('(month_year_of_event LIKE ? OR event_date_time LIKE ?)');
+      values.push(`%/${params.year}`, `${params.year}-%`);
     } else if (dataset === 'updb') {
       where.push('YEAR(date) = ?');
       values.push(Number(params.year));
@@ -90,11 +90,20 @@ function buildFilters(dataset, params) {
 // Keyset clause + ORDER BY per dataset. `cursor` is that dataset's cursor object.
 function keyset(dataset, cursor) {
   if (dataset === 'updb') {
+    const eventDate = "COALESCE(date, '0001-01-01')";
     return {
-      order: 'ORDER BY CAST(id AS SIGNED) DESC',
-      clause: cursor && cursor.id != null ? 'CAST(id AS SIGNED) < ?' : null,
-      values: cursor && cursor.id != null ? [Number(cursor.id)] : [],
-      cursorOf: (row) => ({ id: row.id }),
+      order: `ORDER BY ${eventDate} DESC, CAST(id AS SIGNED) DESC`,
+      clause:
+        cursor && cursor.id != null
+          ? `(${eventDate} < ? OR (${eventDate} = ? AND CAST(id AS SIGNED) < ?))`
+          : null,
+      values:
+        cursor && cursor.id != null
+          ? [cursor.d || '0001-01-01', cursor.d || '0001-01-01', Number(cursor.id)]
+          : [],
+      cursorOf: (row) => ({ d: row._event_date, id: row.id }),
+      rowid: true,
+      parsedDate: eventDate,
     };
   }
   if (dataset === 'hatch') {
@@ -110,8 +119,10 @@ function keyset(dataset, cursor) {
   // integer primary key. Keyset on (parsed event date, rowid) so newest
   // sightings come first and junk/undated rows sink to the end.
   // Caller falls back to offset if _tidb_rowid errors.
-  const parsedDate =
+  const rawParsed =
     "COALESCE(STR_TO_DATE(event_date_time, '%Y-%m-%d'), STR_TO_DATE(event_date_time, '%m/%d/%y'), STR_TO_DATE(event_date_time, '%m/%d/%Y'), '0001-01-01')";
+  // MySQL %y pivots 69 -> 2069; sightings are not from the future.
+  const parsedDate = `(CASE WHEN ${rawParsed} > CURDATE() THEN DATE_SUB(${rawParsed}, INTERVAL 100 YEAR) ELSE ${rawParsed} END)`;
   return {
     order: `ORDER BY ${parsedDate} DESC, _tidb_rowid DESC`,
     clause:
@@ -148,7 +159,7 @@ async function fetchDataset(connection, dataset, params, cursor, limitPlusOne) {
 
   const ks = keyset(dataset, cursor);
   const allWhere = ks.clause ? [...where, ks.clause] : where;
-  const selectCols = ks.rowid ? `_tidb_rowid AS _rowid, DATE_FORMAT(${ks.parsedDate}, '%Y-%m-%d') AS _event_date, ${cfg.columns}` : cfg.columns;
+  const selectCols = ks.rowid ? `${dataset === 'main' ? '_tidb_rowid AS _rowid, ' : ''}DATE_FORMAT(${ks.parsedDate}, '%Y-%m-%d') AS _event_date, ${cfg.columns}` : cfg.columns;
   try {
     const [rows] = await connection.query(
       `SELECT ${selectCols} FROM ${cfg.table}${allWhere.length ? ` WHERE ${allWhere.join(' AND ')}` : ''}
@@ -225,46 +236,42 @@ export default async function handler(req, res) {
       return res.status(200).json({ status: 'success', dataset, limit, total, rows: clean, nextCursor });
     }
 
-    // dataset=all: fetch limit+1 from each dataset at its own cursor, merge,
-    // advance each dataset's cursor only past rows actually consumed.
-    const perDataset = {};
+    // dataset=all: lossless sequential keyset pagination across datasets
+    // (main, then updb, then hatch), normalized to a common row shape.
+    const order = Object.keys(DATASETS);
     let total = 0;
-    const pool = [];
-    for (const ds of Object.keys(DATASETS)) {
-      const dsCursor = cursor && cursor[ds] ? cursor[ds] : null;
-      const result = await fetchDataset(connection, ds, params, dsCursor, limit + 1);
-      perDataset[ds] = { ...result, startCursor: dsCursor, consumed: 0 };
-      total += result.total;
-      result.rows.forEach((row, index) => pool.push({ ds, index, row }));
+    for (const ds of order) {
+      const { where, values } = buildFilters(ds, params);
+      const [[countRow]] = await connection.query(
+        `SELECT COUNT(*) AS total FROM ${DATASETS[ds].table}${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`,
+        values
+      );
+      total += Number(countRow.total);
     }
-    pool.sort((a, b) =>
-      String(normalize(b.ds, b.row).date || '').localeCompare(String(normalize(a.ds, a.row).date || ''))
-    );
-    const taken = pool.slice(0, limit);
-    // Consumption must be a prefix of each dataset's fetched rows to keep
-    // keyset cursors lossless; enforce by taking per-dataset prefixes.
-    const takenSet = new Set(taken.map((t) => `${t.ds}:${t.index}`));
     const rows = [];
-    const nextCursors = {};
-    let hasMore = pool.length > limit;
-    for (const ds of Object.keys(DATASETS)) {
-      const info = perDataset[ds];
-      let consumed = 0;
-      while (consumed < info.rows.length && takenSet.has(`${ds}:${consumed}`)) consumed += 1;
-      info.consumed = consumed;
-      if (consumed < info.rows.length) hasMore = true;
-      if (consumed > 0) {
-        nextCursors[ds] =
-          info.offset != null
-            ? { o: info.offset + consumed }
-            : info.cursorOf(info.rows[consumed - 1]);
-      } else if (info.startCursor) {
-        nextCursors[ds] = info.startCursor;
+    let nextCursor = null;
+    let startIndex = cursor && Number.isInteger(cursor.i) ? cursor.i : 0;
+    let innerCursor = cursor && cursor.c ? cursor.c : null;
+    for (let i = startIndex; i < order.length && rows.length < limit; i += 1) {
+      const ds = order[i];
+      const remaining = limit - rows.length;
+      const result = await fetchDataset(connection, ds, params, innerCursor, remaining + 1);
+      const page = result.rows.slice(0, remaining);
+      page.forEach((row) => rows.push(normalize(ds, row)));
+      if (result.rows.length > remaining && page.length) {
+        nextCursor = encodeCursor({
+          i,
+          c:
+            result.offset != null
+              ? { o: result.offset + page.length }
+              : result.cursorOf(page[page.length - 1]),
+        });
+        break;
       }
+      innerCursor = null;
+      if (i === order.length - 1) nextCursor = null;
+      else if (rows.length >= limit) nextCursor = encodeCursor({ i: i + 1, c: null });
     }
-    taken
-      .filter((t) => t.index < perDataset[t.ds].consumed)
-      .forEach((t) => rows.push(normalize(t.ds, t.row)));
 
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=3600');
     return res.status(200).json({
@@ -273,8 +280,8 @@ export default async function handler(req, res) {
       limit,
       total,
       rows,
-      nextCursor: hasMore && rows.length ? encodeCursor(nextCursors) : null,
-      note: 'Merged across datasets, which overlap; total is records, not unique sightings.',
+      nextCursor,
+      note: 'Sequential across main, updb, hatch datasets, which overlap; total is records, not unique sightings.',
     });
   } catch (error) {
     console.error('Sightings error:', error.message);
