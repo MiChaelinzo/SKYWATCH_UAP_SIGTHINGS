@@ -183,7 +183,7 @@ async function fetchSightings(question, pro = false) {
         );
         const names = cols.map((c) => c.name).filter((n) => !/blob|raw|json/i.test(n));
         const textCols = names.filter((n) =>
-          /city|state|location|country|shape|type|desc|summary|conclusion|evaluation/i.test(n)
+          /city|state|location|place|admin1|country|shape|type|desc|summary|conclusion|evaluation|title/i.test(n)
         );
         if (names.length && textCols.length) {
           const bb = matchClause(terms, textCols.map((n) => `\`${n}\``), `\`${textCols[0]}\``);

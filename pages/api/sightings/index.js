@@ -289,12 +289,12 @@ async function resolveBluebook(connection) {
       names.find((n) => candidates.some((c) => n.toLowerCase().includes(c)));
     const fields = {
       date: pick('date', 'sighting_date', 'event_date', 'observation_date', 'year'),
-      city: pick('city', 'town'),
-      state: pick('state', 'state_provinces', 'province'),
+      city: pick('city', 'town', 'place'),
+      state: pick('state', 'state_provinces', 'province', 'admin1'),
       location: pick('location', 'place'),
-      country: pick('country'),
+      country: pick('country', 'country_code'),
       shape: pick('shape', 'type', 'object_type'),
-      description: pick('description', 'desc', 'narrative', 'details'),
+      description: pick('description', 'desc', 'narrative', 'details', 'title'),
       summary: pick('summary', 'conclusion', 'evaluation', 'notes'),
     };
     const usable = names.filter((n) => !/blob|raw|json|key_vals|attributes/i.test(n)).slice(0, 20);
@@ -302,7 +302,7 @@ async function resolveBluebook(connection) {
       table: 'BLUEBOOK.bluebook_cases',
       columns: usable.map((n) => `\`${n}\``).join(', '),
       searchColumns: usable
-        .filter((n) => /city|state|location|country|shape|type|desc|summary|conclusion|evaluation/i.test(n))
+        .filter((n) => /city|state|location|place|admin1|country|shape|type|desc|summary|conclusion|evaluation|title/i.test(n))
         .map((n) => `\`${n}\``),
       fields,
     };
