@@ -116,24 +116,20 @@ function keyset(dataset, cursor) {
     };
   }
   // main has no id column; TiDB exposes _tidb_rowid on tables without an
-  // integer primary key. Keyset on (parsed event date, rowid) so newest
-  // sightings come first and junk/undated rows sink to the end.
-  // Caller falls back to offset if _tidb_rowid errors.
+  // integer primary key (top-level only, not in derived tables).
+  // Keyset on (parsed event date, rowid); two-digit years pivot 69 -> 2069
+  // in MySQL, so future parsed dates are shifted back a century.
   const rawParsed =
-    "COALESCE(STR_TO_DATE(event_date_time, '%Y-%m-%d'), STR_TO_DATE(event_date_time, '%m/%d/%y'), STR_TO_DATE(event_date_time, '%m/%d/%Y'), '0001-01-01')";
-  // MySQL %y pivots 69 -> 2069; sightings are not from the future.
-  const parsedDate = `(CASE WHEN ${rawParsed} > CURDATE() THEN DATE_SUB(${rawParsed}, INTERVAL 100 YEAR) ELSE ${rawParsed} END)`;
+    "(CASE WHEN event_date_time LIKE '____-__-__%' THEN STR_TO_DATE(event_date_time, '%Y-%m-%d') ELSE STR_TO_DATE(event_date_time, '%m/%d/%y') END)";
+  const parsedDate = `(CASE WHEN ${rawParsed} IS NULL THEN '0001-01-01' WHEN ${rawParsed} > CURDATE() THEN DATE_SUB(${rawParsed}, INTERVAL 100 YEAR) ELSE ${rawParsed} END)`;
   return {
     order: `ORDER BY ${parsedDate} DESC, _tidb_rowid DESC`,
-    clause:
-      cursor && cursor.r != null
-        ? `(${parsedDate} < ? OR (${parsedDate} = ? AND _tidb_rowid < ?))`
-        : null,
-    values:
-      cursor && cursor.r != null ? [Number(cursor.d) || 10101, Number(cursor.d) || 10101, Number(cursor.r)] : [],
+    clause: cursor && cursor.r != null ? `(${parsedDate}, _tidb_rowid) < (?, ?)` : null,
+    values: cursor && cursor.r != null ? [cursor.d || '0001-01-01', Number(cursor.r)] : [],
     cursorOf: (row) => ({ d: row._pd, r: row._rowid }),
     rowid: true,
     parsedDate,
+    direct: true,
   };
 }
 
@@ -151,7 +147,7 @@ async function fetchDataset(connection, dataset, params, cursor, limitPlusOne) {
     const offset = Math.max(0, Number(cursor.o) || 0);
     const [rows] = await connection.query(
       `SELECT ${cfg.columns} FROM ${cfg.table}${where.length ? ` WHERE ${where.join(' AND ')}` : ''}
-       ORDER BY event_date_time DESC LIMIT ${limitPlusOne} OFFSET ${offset}`,
+       ORDER BY ${keyset('main', null).parsedDate} DESC LIMIT ${limitPlusOne} OFFSET ${offset}`,
       values
     );
     return { rows, total, cursorOf: null, offset };
@@ -160,7 +156,15 @@ async function fetchDataset(connection, dataset, params, cursor, limitPlusOne) {
   const ks = keyset(dataset, cursor);
   try {
     let rows;
-    if (ks.rowid) {
+    if (ks.direct) {
+      const allWhere = ks.clause ? [...where, ks.clause] : where;
+      [rows] = await connection.query(
+        `SELECT _tidb_rowid AS _rowid, DATE_FORMAT(${ks.parsedDate}, '%Y-%m-%d') AS _pd, ${cfg.columns}
+         FROM ${cfg.table}${allWhere.length ? ` WHERE ${allWhere.join(' AND ')}` : ''}
+         ${ks.order} LIMIT ${limitPlusOne}`,
+        [...values, ...ks.values]
+      );
+    } else if (ks.rowid) {
       const innerCols = `${dataset === 'main' ? '_tidb_rowid AS _rowid, ' : ''}(YEAR(${ks.parsedDate}) * 10000 + MONTH(${ks.parsedDate}) * 100 + DAY(${ks.parsedDate})) AS _pd, ${cfg.columns}`;
       [rows] = await connection.query(
         `SELECT * FROM (SELECT ${innerCols} FROM ${cfg.table}${where.length ? ` WHERE ${where.join(' AND ')}` : ''}) AS t
