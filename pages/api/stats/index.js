@@ -15,6 +15,14 @@ const TABLES = {
   hatch: { label: 'HATCH archive', table: 'UAPSIGHTINGS_hatch_udb.UAPSIGHTINGS_hatch_udb_table' },
   geipan: { label: 'GEIPAN (France, CNES)', table: 'GEIPAN.geipan_cases' },
   bluebook: { label: 'Project Blue Book', table: 'BLUEBOOK.bluebook_cases' },
+  // UFOSINT (ufosint.com) fuzzy-deduped import; counted only when the table
+  // has rows, and Blue Book-origin rows are excluded to avoid double
+  // counting against BLUEBOOK.bluebook_cases.
+  ufosint: {
+    label: 'UFOSINT (ufosint.com)',
+    table: 'UFOSINT.ufosint_sightings',
+    where: "COALESCE(source_origin, '') NOT LIKE '%Blue Book%' AND COALESCE(source_origin, '') NOT LIKE '%BlueBook%'",
+  },
 };
 
 // Reference/context tables: counted separately, never in the sightings total.
@@ -44,9 +52,13 @@ export default async function handler(req, res) {
     const datasets = {};
     const unavailable = [];
     let totalRecords = 0;
-    for (const [key, { label, table }] of Object.entries(TABLES)) {
+    for (const [key, { label, table, where }] of Object.entries(TABLES)) {
       try {
-        const records = await count(table);
+        const [[row]] = await connection.query(
+          `SELECT COUNT(*) AS records FROM ${table}${where ? ` WHERE ${where}` : ''}`
+        );
+        const records = Number(row.records);
+        if (key === 'ufosint' && records === 0) { unavailable.push(key); continue; }
         datasets[key] = { label, records };
         totalRecords += records;
       } catch (error) {
@@ -93,6 +105,18 @@ export default async function handler(req, res) {
       }
     }
 
+    if (datasets.ufosint) {
+      try {
+        const [rows] = await connection.query(
+          `SELECT source_origin AS source, COUNT(*) AS records FROM ${TABLES.ufosint.table}
+           WHERE COALESCE(source_origin, '') <> '' GROUP BY source_origin ORDER BY records DESC LIMIT 20`
+        );
+        bySource.ufosint = rows;
+      } catch (error) {
+        console.error('Stats: bySource ufosint failed:', error.message);
+      }
+    }
+
     const datasetCount = Object.keys(datasets).length;
     res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
     return res.status(200).json({
@@ -103,7 +127,7 @@ export default async function handler(req, res) {
       reference,
       unavailable,
       bySource,
-      note: `Records across ${datasetCount} sighting datasets. Datasets overlap, so this is not a count of unique sightings. Official releases and government programmes are reference tables and are not included in the total.`,
+      note: `Records across ${datasetCount} sighting datasets. Datasets overlap, so this is not a count of unique sightings. Official releases and government programmes are reference tables and are not included in the total. UFOSINT records are credited to UFOSINT (ufosint.com) and Blue Book-origin UFOSINT rows are excluded to avoid double counting.`,
     });
   } catch (error) {
     console.error('Stats error:', error.message);

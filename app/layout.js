@@ -12,6 +12,12 @@ export default function RootLayout({ children }) {
       <body style={{ fontFamily: 'Rajdhani, system-ui, Arial, sans-serif' }}>
         <Navbar />
         {children}
+        <footer style={{ padding: '24px 16px', textAlign: 'center', fontSize: '12px', opacity: 0.7 }}>
+          SKYWATCH data sources include GEIPAN (CNES, France), Project Blue Book (US Air Force / NARA),
+          UPDB, HATCH, and UFOSINT records credited to{' '}
+          <a href="https://ufosint.com" target="_blank" rel="noreferrer">UFOSINT (ufosint.com)</a>.
+          Record counts are records across overlapping datasets, not unique sightings.
+        </footer>
       </body>
     </html>
   )

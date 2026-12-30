@@ -1,5 +1,5 @@
 // Unified server-paginated sightings API over the TiDB sighting datasets.
-// GET /api/sightings?dataset=main|updb|hatch|geipan|bluebook|all&q=&city=&shape=&country=&year=&cursor=&limit=50
+// GET /api/sightings?dataset=main|updb|hatch|geipan|bluebook|ufosint|all&q=&city=&shape=&country=&year=&cursor=&limit=50
 // Missing tables are skipped gracefully in dataset=all.
 // Keyset (cursor) pagination, displayed columns only, server-side search/filter.
 // Returns { rows, total, nextCursor, dataset, limit }.
@@ -32,6 +32,16 @@ const DATASETS = {
       'case_id, classification, observation_date, city, department, region, summary, description, shape, colour, observation_time, witness_count',
     searchColumns: ['city', 'department', 'region', 'summary', 'description', 'shape', 'classification'],
   },
+  // UFOSINT fuzzy-deduped import (credit: UFOSINT, ufosint.com). Blue
+  // Book-origin rows are excluded so they are not double counted against
+  // the BLUEBOOK dataset. Missing/empty table is skipped gracefully.
+  ufosint: {
+    table: 'UFOSINT.ufosint_sightings',
+    columns:
+      'id, event_date, event_year, city, state, country, latitude, longitude, shape, classification, source_origin, source_database, quality_score, hoax_likelihood',
+    searchColumns: ['city', 'state', 'country', 'shape', 'classification', 'source_origin', 'source_database'],
+    baseWhere: "COALESCE(source_origin, '') NOT LIKE '%Blue Book%' AND COALESCE(source_origin, '') NOT LIKE '%BlueBook%'",
+  },
   // bluebook is resolved at runtime (see resolveBluebook): the imported
   // file's exact column names are not assumed.
 };
@@ -58,6 +68,7 @@ function buildFilters(dataset, params) {
   const where = [];
   const values = [];
   const cfg = DATASETS[dataset];
+  if (cfg.baseWhere) where.push(cfg.baseWhere);
   const like = (col, val) => {
     where.push(`${col} LIKE ?`);
     values.push(`%${escapeLike(val)}%`);
@@ -74,7 +85,7 @@ function buildFilters(dataset, params) {
     else if (dataset !== 'bluebook') like('city', params.city);
   }
   if (params.shape) {
-    if (dataset === 'main' || dataset === 'geipan') like('shape', params.shape);
+    if (dataset === 'main' || dataset === 'geipan' || dataset === 'ufosint') like('shape', params.shape);
     else if (dataset === 'hatch') like('type', params.shape);
     else if (cfg.fields?.shape) like(`\`${cfg.fields.shape}\``, params.shape);
     // updb has no shape column; filter is ignored for that dataset.
@@ -84,6 +95,8 @@ function buildFilters(dataset, params) {
     if (!/^(fr|france)$/i.test(params.country)) where.push('1 = 0');
   } else if (params.country && cfg.fields?.country) {
     like(`\`${cfg.fields.country}\``, params.country);
+  } else if (params.country && dataset === 'ufosint') {
+    like('country', params.country);
   } else if (params.country && dataset === 'updb') {
     where.push('country = ?');
     values.push(params.country.toUpperCase());
@@ -98,6 +111,9 @@ function buildFilters(dataset, params) {
     } else if (dataset === 'hatch') {
       where.push('(date LIKE ? OR date LIKE ?)');
       values.push(`%/${params.year.slice(2)}`, `%/${params.year}`);
+    } else if (dataset === 'ufosint') {
+      where.push('(YEAR(event_date) = ? OR event_year = ?)');
+      values.push(Number(params.year), Number(params.year));
     } else if (dataset === 'geipan') {
       where.push('YEAR(observation_date) = ?');
       values.push(Number(params.year));
@@ -143,6 +159,14 @@ function keyset(dataset, cursor) {
       clause: cursor && cursor.id != null ? '(observation_date, case_id) < (?, ?)' : null,
       values: cursor && cursor.id != null ? [cursor.d || '0001-01-01', String(cursor.id)] : [],
       cursorOf: (row) => ({ d: row.observation_date, id: row.case_id }),
+    };
+  }
+  if (dataset === 'ufosint') {
+    return {
+      order: 'ORDER BY COALESCE(event_date, MAKEDATE(event_year, 1), \'0001-01-01\') DESC, id DESC',
+      clause: cursor && cursor.id != null ? '(COALESCE(event_date, MAKEDATE(event_year, 1), \'0001-01-01\'), id) < (?, ?)' : null,
+      values: cursor && cursor.id != null ? [cursor.d || '0001-01-01', Number(cursor.id)] : [],
+      cursorOf: (row) => ({ d: row.event_date || (row.event_year ? `${row.event_year}-01-01` : '0001-01-01'), id: row.id }),
     };
   }
   if (dataset === 'bluebook') {
@@ -257,6 +281,15 @@ function normalize(dataset, row) {
       datasetLabel: `GEIPAN · class ${row.classification || '?'}`,
     };
   }
+  if (dataset === 'ufosint') {
+    return {
+      dataset, date: row.event_date || (row.event_year ? String(row.event_year) : ''),
+      city: row.city, location: row.state, country: row.country, shape: row.shape,
+      description: [row.classification, row.source_origin ? `Origin: ${row.source_origin}` : '', row.source_database ? `via ${row.source_database}` : ''].filter(Boolean).join(' · '),
+      source: row.source_origin || 'UFOSINT',
+      datasetLabel: row.source_origin ? `UFOSINT · ${row.source_origin}` : 'UFOSINT',
+    };
+  }
   if (dataset === 'bluebook') {
     const f = DATASETS.bluebook.fields || {};
     const get = (k) => (f[k] ? row[f[k]] : '');
@@ -317,7 +350,7 @@ async function resolveBluebook(connection) {
 }
 
 export default async function handler(req, res) {
-  const dataset = ['main', 'updb', 'hatch', 'geipan', 'bluebook', 'all'].includes(req.query.dataset)
+  const dataset = ['main', 'updb', 'hatch', 'geipan', 'bluebook', 'ufosint', 'all'].includes(req.query.dataset)
     ? req.query.dataset
     : 'main';
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
@@ -433,7 +466,7 @@ export default async function handler(req, res) {
       total,
       rows,
       nextCursor,
-      note: 'Interleaved across the available sighting datasets (main, UPDB, HATCH, GEIPAN, Blue Book), which overlap; total is records, not unique sightings.',
+      note: 'Interleaved across the available sighting datasets (main, UPDB, HATCH, GEIPAN, Blue Book, UFOSINT credited to ufosint.com), which overlap; total is records, not unique sightings. Blue Book-origin UFOSINT rows are excluded to avoid double counting.',
     });
   } catch (error) {
     console.error('Sightings error:', error.message);

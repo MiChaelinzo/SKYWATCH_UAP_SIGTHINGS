@@ -1,0 +1,1 @@
+{"dependencies":{"mysql2":"^3.11.0"},"description":"Fill missing SKYWATCH TiDB coordinates from the UFOSINT city lookup (dry-run by default)","name":"skywatch-geocoding-pack","private":true,"scripts":{"dry-run":"node enrich.mjs","write":"node enrich.mjs --write"},"type":"module"}

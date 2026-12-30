@@ -1,0 +1,1 @@
+{"dependencies":{"mysql2":"^3.11.0"},"description":"One-off full UPDB import into SKYWATCH TiDB table. Local use only; credentials via env vars.","name":"skywatch-updb-import","private":true,"scripts":{"dry-run":"node import.mjs --file phenom_reportview_all.csv --dry-run","import":"node import.mjs --file phenom_reportview_all.csv --write"},"type":"module"}
