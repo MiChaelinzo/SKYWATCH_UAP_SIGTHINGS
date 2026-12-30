@@ -19,6 +19,24 @@ const PROVIDERS = [
   },
 ];
 
+// Sentinel Pro — donor tier. Stronger free model (NVIDIA Nemotron 3.5 Super,
+// verified live on Kilo Gateway), longer answers, deeper DB grounding.
+// Unlocked by a donor access code Michael gives supporters after they donate
+// (manual distribution; no fake payment verification). Set PRO_ACCESS_CODE
+// in Vercel env vars to enable; while unset, Pro reports "coming soon".
+const PRO_PROVIDERS = [
+  {
+    name: 'kilo/nemotron-3.5-super',
+    url: 'https://ai-gateway.kilo.ai/api/v1/chat/completions',
+    model: 'nvidia/nemotron-3.5-super-vl:free',
+  },
+  {
+    name: 'kilo-auto/free',
+    url: 'https://ai-gateway.kilo.ai/api/v1/chat/completions',
+    model: 'kilo-auto/free',
+  },
+];
+
 const SYSTEM_PROMPT =
   'You are Sentinel, the AI analyst for SkyWatch UAP Sightings, running on the SkyWatch website. ' +
   'You DO have access to the live SkyWatch database: relevant records are provided to you below for every question. ' +
@@ -41,7 +59,7 @@ function keywords(question) {
     .slice(0, 5);
 }
 
-async function fetchSightings(question) {
+async function fetchSightings(question, pro = false) {
   const connection = await mysql.createConnection({
     host: process.env.DB_HOST,
     port: 4000,
@@ -64,7 +82,7 @@ async function fetchSightings(question) {
         .join(' + ');
       const scoreParams = terms.flatMap((t) => [t, `%${t}%`, `%${t}%`, `%${t}%`]);
       const [found] = await connection.query(
-        `SELECT ${COLUMNS} FROM UAP_Sightings.UAP_Sightings WHERE (${where}) AND city <> '' AND summary <> '' ORDER BY (${score}) DESC, ${POSTED_DATE} DESC LIMIT 15`,
+        `SELECT ${COLUMNS} FROM UAP_Sightings.UAP_Sightings WHERE (${where}) AND city <> '' AND summary <> '' ORDER BY (${score}) DESC, ${POSTED_DATE} DESC LIMIT ${pro ? 30 : 15}`,
         [...params, ...scoreParams]
       );
       rows = found;
@@ -87,7 +105,7 @@ function formatRows(rows) {
     .join('\n');
 }
 
-async function callProvider(provider, messages) {
+async function callProvider(provider, messages, maxTokens = 600) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
   try {
@@ -98,7 +116,7 @@ async function callProvider(provider, messages) {
         model: provider.model,
         messages,
         temperature: 0.5,
-        max_tokens: 600,
+        max_tokens: maxTokens,
       }),
       signal: controller.signal,
     });
@@ -119,6 +137,23 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', ['POST']);
     return res.status(405).json({ error: `Method ${req.method} Not Allowed` });
+  }
+
+  const pro = req.body?.model === 'sentinel-pro';
+  if (pro) {
+    const expected = process.env.PRO_ACCESS_CODE;
+    if (!expected) {
+      return res.status(403).json({
+        error: 'Sentinel Pro is coming soon. Donate via the Donate page to support SkyWatch and get access when it launches.',
+        proLocked: true,
+      });
+    }
+    if (typeof req.body?.proCode !== 'string' || req.body.proCode.trim() !== expected) {
+      return res.status(403).json({
+        error: 'Sentinel Pro needs a donor access code. Donate via the Donate page, then enter the code Michael sends you.',
+        proLocked: true,
+      });
+    }
   }
 
   const question = req.body?.question ?? req.body?.message;
@@ -146,7 +181,7 @@ export default async function handler(req, res) {
   let grounded = false;
   let matched = 0;
   try {
-    const { rows, recent } = await fetchSightings(question);
+    const { rows, recent } = await fetchSightings(question, pro);
     grounded = true;
     matched = rows.length;
     dbContext =
@@ -159,16 +194,24 @@ export default async function handler(req, res) {
   }
 
   const messages = [
-    { role: 'system', content: `${SYSTEM_PROMPT}\n\n${dbContext}` },
+    {
+      role: 'system',
+      content:
+        SYSTEM_PROMPT +
+        (pro
+          ? ' You are running as Sentinel Pro for a SkyWatch supporter: give deeper analysis, compare patterns across the records provided, and structure longer answers clearly. Historical patterns are statistics, never predictions of future sightings.'
+          : '') +
+        `\n\n${dbContext}`,
+    },
     ...history,
     { role: 'user', content: question.trim() },
   ];
 
   const errors = [];
-  for (const provider of PROVIDERS) {
+  for (const provider of pro ? PRO_PROVIDERS : PROVIDERS) {
     try {
-      const result = await callProvider(provider, messages);
-      return res.status(200).json({ ...result, grounded, matched });
+      const result = await callProvider(provider, messages, pro ? 1500 : 600);
+      return res.status(200).json({ ...result, grounded, matched, pro });
     } catch (error) {
       console.error('Sentinel provider error:', error.message);
       errors.push(error.message);

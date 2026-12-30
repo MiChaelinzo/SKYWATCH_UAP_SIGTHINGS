@@ -50,6 +50,12 @@ const NewsPage = () => {
               </div>
             ))}
           </div>
+        ) : news.length === 0 ? (
+          <div className="cyber-card p-6 text-center">
+            <p className="text-gray-400 font-sharetech uppercase tracking-widest text-sm">
+              Feed unavailable right now — please refresh in a few minutes.
+            </p>
+          </div>
         ) : (
           <ul className="space-y-4">
             {news.map((article, index) => (
@@ -67,7 +73,10 @@ const NewsPage = () => {
                     >
                       {article.title}
                     </a>
-                    <p className="text-gray-500 text-sm mt-1 font-rajdhani">{article.snippet}</p>
+                    <p className="text-gray-500 text-sm mt-1 font-rajdhani">
+                      {article.snippet}
+                      {article.pubDate ? ` · ${new Date(article.pubDate).toLocaleDateString()}` : ''}
+                    </p>
                   </div>
                 </div>
               </li>

@@ -13,9 +13,13 @@ export default function Chat() {
     const [messages, setMessages] = useState([]);
     const [loading, setLoading] = useState(false);
     const [selectedModel, setSelectedModel] = useState('sentinel-free-auto');
+    const [proCode, setProCode] = useState(() =>
+        typeof window !== 'undefined' ? localStorage.getItem('skywatch-pro-code') || '' : ''
+    );
 
     const Models = [
-        'sentinel-free-auto'
+        { value: 'sentinel-free-auto', label: 'Sentinel Free (auto)' },
+        { value: 'sentinel-pro', label: 'Sentinel Pro — donors' }
     ];
 
     const handleSend = async () => {
@@ -32,7 +36,8 @@ export default function Chat() {
             const response = await axios.post('/api/chat', {
                 question,
                 messages: history,
-                model: selectedModel
+                model: selectedModel,
+                proCode: selectedModel === 'sentinel-pro' ? proCode.trim() : undefined
             });
 
             setMessages((prev) => [...prev, { user: question, ai: response.data.message }]);
@@ -92,15 +97,33 @@ export default function Chat() {
                         </SelectTrigger>
                         <SelectContent className="bg-cyber-darker border-cyber-yellow/30">
                             <SelectGroup label="Models">
-                                {Models.map((model, index) => (
-                                    <SelectItem key={index} value={model} className="text-gray-300 font-sharetech hover:text-cyber-yellow">
-                                        Sentinel Free (auto)
+                                {Models.map((model) => (
+                                    <SelectItem key={model.value} value={model.value} className="text-gray-300 font-sharetech hover:text-cyber-yellow">
+                                        {model.label}
                                     </SelectItem>
                                 ))}
                             </SelectGroup>
                         </SelectContent>
                     </Select>
                 </div>
+
+                {selectedModel === 'sentinel-pro' && (
+                    <div className="mb-3">
+                        <label className="text-xs font-sharetech text-cyber-pink uppercase tracking-[0.2em] mb-1 block">Donor Access Code</label>
+                        <input
+                            value={proCode}
+                            onChange={(e) => {
+                                setProCode(e.target.value);
+                                localStorage.setItem('skywatch-pro-code', e.target.value);
+                            }}
+                            placeholder="Code from Michael after donating…"
+                            className="cyber-input w-full"
+                        />
+                        <p className="text-gray-500 text-xs font-sharetech mt-1">
+                            No code yet? <a href="/Donate" className="text-cyber-pink underline">Donate</a> to support SkyWatch, then ask Michael for your Pro code. See <a href="/Pro" className="text-cyber-cyan underline">what Pro includes</a>.
+                        </p>
+                    </div>
+                )}
 
                 <button
                     onClick={handleSend}

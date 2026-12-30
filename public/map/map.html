@@ -1,70 +1,69 @@
 <!DOCTYPE html>
 <html>
-
 <head>
-    <link href="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.css" rel="stylesheet">
-    <script src="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.js"></script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>
-        body {
-            margin: 0;
-            padding: 0;
+        body { margin: 0; padding: 0; background: #050510; font-family: monospace; }
+        #map { position: absolute; top: 0; bottom: 0; width: 100%; background: #050510; }
+        #status {
+            position: absolute; z-index: 1000; top: 10px; left: 10px;
+            color: #00f0ff; background: rgba(5,5,16,.85); border: 1px solid rgba(0,240,255,.4);
+            padding: 6px 10px; font-size: 12px; letter-spacing: .15em; text-transform: uppercase;
         }
-
-        #map {
-            position: absolute;
-            top: 0;
-            bottom: 0;
-            width: 100%;
-        }
-
-        .custom-marker {
-            width: 30px;
-            height: 30px;
-            background-image: url('./mapbox-icon.png');
-            background-size: cover;
-            background-color: transparent;
-            cursor: pointer;
-        }
+        .leaflet-popup-content-wrapper { background: #0a0a1a; color: #d6d6e6; border: 1px solid rgba(255,214,0,.4); border-radius: 0; }
+        .leaflet-popup-tip { background: #0a0a1a; }
+        .leaflet-popup-content h3 { color: #ffd600; margin: 0 0 4px; font-size: 14px; }
+        .leaflet-popup-content p { margin: 2px 0; font-size: 12px; }
     </style>
 </head>
-
 <body>
+    <div id="status">Loading sightings…</div>
     <div id="map"></div>
     <script>
-        mapboxgl.accessToken = 'pk.eyJ1IjoiaGFyc2hhbC0wOTAyIiwiYSI6ImNreGQ4dHB5aTEzY2IycHBnbXYzZ2pxdXAifQ.Gf9W5Ns9MkS9MQDjk9PB9Q';
-        const map = new mapboxgl.Map({
-            container: 'map',
-            style: 'mapbox://styles/mapbox/satellite-v9',
-            projection: 'globe',
-            zoom: 1.5,
-            center: [108, 4]
-        });
+        // Leaflet + CARTO dark tiles (OpenStreetMap data) — free, no API key.
+        // Replaced Mapbox GL: its token/style was unreliable and 18k individual
+        // DOM markers froze the page. Canvas circle markers render fast.
+        const map = L.map('map', { renderer: L.canvas(), worldCopyJump: true })
+            .setView([25, 10], 2);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+            subdomains: 'abcd', maxZoom: 19
+        }).addTo(map);
 
-        map.on('style.load', () => {
-            map.setFog({});
-        });
+        const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
+            ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-        map.on('load', async () => {
+        (async () => {
+            const status = document.getElementById('status');
             try {
                 const response = await fetch('./hatch_udb.json');
+                if (!response.ok) throw new Error('dataset HTTP ' + response.status);
                 const data = await response.json();
-
-                data.Hatch_UDB_Timeline.forEach(entry => {
-                    const latLongField = entry.key_vals.LatLong;
-                    const [latitude, longitude] = latLongField.split(' ').map(parseFloat);
-
-                    new mapboxgl.Marker()
-                        .setLngLat([longitude, latitude])
-                        .setPopup(new mapboxgl.Popup().setHTML(`<h3>${entry.location}</h3><p>${entry.desc}</p><p>${entry.key_vals.LocationLink}</p>`))
-                        .addTo(map);
-                });
+                const entries = data.Hatch_UDB_Timeline || [];
+                let plotted = 0;
+                for (const entry of entries) {
+                    const ll = entry.key_vals && entry.key_vals.LatLong;
+                    if (!ll) continue;
+                    const [lat, lng] = ll.split(' ').map(parseFloat);
+                    if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
+                    L.circleMarker([lat, lng], {
+                        radius: 3, color: '#ffd600', weight: 1,
+                        fillColor: '#00f0ff', fillOpacity: 0.55
+                    }).bindPopup(
+                        `<h3>${esc(entry.location || 'Unknown location')}</h3>` +
+                        `<p>${esc(entry.date || '')}</p><p>${esc(entry.desc || '')}</p>`
+                    ).addTo(map);
+                    plotted++;
+                }
+                status.textContent = plotted.toLocaleString() + ' sightings plotted — HATCH dataset';
             } catch (error) {
-                console.error('Error loading JSON data:', error);
+                console.error('Error loading sightings:', error);
+                status.textContent = 'Failed to load sightings dataset';
             }
-        });
-
+        })();
     </script>
 </body>
-
-
 </html>

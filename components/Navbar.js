@@ -65,6 +65,10 @@ export default function Navbar() {
                             <span className="lg:inline-flex lg:w-auto w-full px-3 py-2 rounded items-center justify-center hover:text-cyber-cyan hover:bg-cyber-cyan/10 cursor-pointer transition-all duration-200 font-semibold uppercase tracking-widest text-sm border border-cyber-cyan/30 hover:border-cyber-cyan">AI Chat</span>
                         </Link>
 
+                        <Link href="/Pro">
+                            <span className="lg:inline-flex lg:w-auto w-full px-3 py-2 rounded items-center justify-center text-cyber-yellow hover:bg-cyber-yellow/10 cursor-pointer transition-all duration-200 font-semibold uppercase tracking-widest text-sm border border-cyber-yellow/40 hover:border-cyber-yellow">Pro AI</span>
+                        </Link>
+
                         <Link href="/Donate">
                             <span className="lg:inline-flex lg:w-auto w-full px-3 py-2 rounded items-center justify-center text-cyber-pink hover:bg-cyber-pink/10 cursor-pointer transition-all duration-200 font-semibold uppercase tracking-widest text-sm border border-cyber-pink/40 hover:border-cyber-pink">Donate</span>
                         </Link>
