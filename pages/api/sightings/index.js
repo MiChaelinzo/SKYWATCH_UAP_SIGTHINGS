@@ -99,7 +99,7 @@ function keyset(dataset, cursor) {
           : null,
       values:
         cursor && cursor.id != null
-          ? [cursor.d || '0001-01-01', cursor.d || '0001-01-01', Number(cursor.id)]
+          ? [Number(cursor.d) || 10101, Number(cursor.d) || 10101, Number(cursor.id)]
           : [],
       cursorOf: (row) => ({ d: row._pd, id: row.id }),
       rowid: true,
@@ -130,7 +130,7 @@ function keyset(dataset, cursor) {
         ? `(${parsedDate} < ? OR (${parsedDate} = ? AND _tidb_rowid < ?))`
         : null,
     values:
-      cursor && cursor.r != null ? [cursor.d || '0001-01-01', cursor.d || '0001-01-01', Number(cursor.r)] : [],
+      cursor && cursor.r != null ? [Number(cursor.d) || 10101, Number(cursor.d) || 10101, Number(cursor.r)] : [],
     cursorOf: (row) => ({ d: row._pd, r: row._rowid }),
     rowid: true,
     parsedDate,
@@ -161,7 +161,7 @@ async function fetchDataset(connection, dataset, params, cursor, limitPlusOne) {
   try {
     let rows;
     if (ks.rowid) {
-      const innerCols = `${dataset === 'main' ? '_tidb_rowid AS _rowid, ' : ''}DATE_FORMAT(${ks.parsedDate}, '%Y-%m-%d') AS _pd, ${cfg.columns}`;
+      const innerCols = `${dataset === 'main' ? '_tidb_rowid AS _rowid, ' : ''}(YEAR(${ks.parsedDate}) * 10000 + MONTH(${ks.parsedDate}) * 100 + DAY(${ks.parsedDate})) AS _pd, ${cfg.columns}`;
       [rows] = await connection.query(
         `SELECT * FROM (SELECT ${innerCols} FROM ${cfg.table}${where.length ? ` WHERE ${where.join(' AND ')}` : ''}) AS t
          ${ks.clause ? `WHERE ${ks.clause}` : ''} ${ks.order} LIMIT ${limitPlusOne}`,
