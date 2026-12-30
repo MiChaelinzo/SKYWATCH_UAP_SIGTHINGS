@@ -4,33 +4,15 @@ import { DataTableColumnHeader } from '@/components/ui/data-table-column-header'
 
 export const dataTableColumns = [
     {
-        accessorKey: 'city',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='City' />
-        ),
-    },
-    {
-        accessorKey: 'country',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Country' />
-        ),
-    },
-    {
         accessorKey: 'date',
         header: ({ column }) => (
             <DataTableColumnHeader column={column} title='Event Date' />
         ),
     },
     {
-        accessorKey: 'date_detail',
+        accessorKey: 'city',
         header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Event Date Details' />
-        ),
-    },
-    {
-        accessorKey: 'description',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Decription' />
+            <DataTableColumnHeader column={column} title='City' />
         ),
     },
     {
@@ -40,39 +22,15 @@ export const dataTableColumns = [
         ),
     },
     {
-        accessorKey: 'geoname_id',
+        accessorKey: 'country',
         header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Geoname ID' />
+            <DataTableColumnHeader column={column} title='Country' />
         ),
     },
     {
-        accessorKey: 'id',
+        accessorKey: 'description',
         header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='ID' />
-        ),
-    },
-    {
-        accessorKey: 'latitude',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Latitude' />
-        ),
-    },
-    {
-        accessorKey: 'location',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Location' />
-        ),
-    },
-    {
-        accessorKey: 'longitude',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Longitude' />
-        ),
-    },
-    {
-        accessorKey: 'other',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Other' />
+            <DataTableColumnHeader column={column} title='Description' />
         ),
     },
     {
@@ -82,27 +40,15 @@ export const dataTableColumns = [
         ),
     },
     {
-        accessorKey: 'source_id',
+        accessorKey: 'latitude',
         header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Source ID' />
+            <DataTableColumnHeader column={column} title='Latitude' />
         ),
     },
     {
-        accessorKey: 'ts',
+        accessorKey: 'longitude',
         header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='TS' />
-        ),
-    },
-    {
-        accessorKey: 'water',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Water' />
-        ),
-    },
-    {
-        accessorKey: 'word_count',
-        header: ({ column }) => (
-            <DataTableColumnHeader column={column} title='Word Count' />
+            <DataTableColumnHeader column={column} title='Longitude' />
         ),
     },
 ];

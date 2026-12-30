@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 import { Search, X, CircleCheck, Timer, CircleX } from 'lucide-react';
 
-export function DataTable({ columns, data, userSearchColumn, inputPlaceHolder }) {
+export function DataTable({ columns, data, userSearchColumn, inputPlaceHolder, hideSearch }) {
     const [sorting, setSorting] = React.useState([]);
     const [columnFilters, setColumnFilters] = React.useState([]);
     const [columnVisibility, setColumnVisibility] = React.useState({});
@@ -44,7 +44,7 @@ export function DataTable({ columns, data, userSearchColumn, inputPlaceHolder })
 
     return (
         <div className='flex flex-col space-y-2'>
-            <div className='flex items-center'>
+            {!hideSearch && (<div className='flex items-center'>
                 <div className='flex w-full items-center'>
                     <div className='w-10 z-20 pl-1 text-center pointer-events-none flex items-center justify-center'>
                         <Search height={20} width={20} />
@@ -62,7 +62,7 @@ export function DataTable({ columns, data, userSearchColumn, inputPlaceHolder })
                     </div>
                 </div>
                 <DataTableViewOptions table={table} />
-            </div>
+            </div>)}
             <div className='rounded-md border dark:border-white text-white'>
                 <Table>
                     <TableHeader>

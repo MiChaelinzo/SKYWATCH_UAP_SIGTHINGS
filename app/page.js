@@ -5,31 +5,37 @@ import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 
-const TOTAL_REPORTS_COUNT = 500000;
-
 export default function Page() {
   const [threatLevel, setThreatLevel] = useState('MODERATE');
   const [sightingCount, setSightingCount] = useState(0);
 
   useEffect(() => {
-    // Animate sighting counter
-    const target = TOTAL_REPORTS_COUNT;
-    const duration = 2000;
-    const step = target / (duration / 16);
-    let current = 0;
-    const timer = setInterval(() => {
-      current += step;
-      if (current >= target) {
-        current = target;
-        clearInterval(timer);
-      }
-      setSightingCount(Math.floor(current));
-    }, 16);
+    // Live record count across all three datasets from /api/stats.
+    // Datasets overlap, so this is records, not unique sightings.
+    let timer;
+    fetch('/api/stats')
+      .then((response) => response.json())
+      .then((data) => {
+        const target = Number(data.totalRecords) || 0;
+        if (!target) return;
+        const duration = 2000;
+        const step = target / (duration / 16);
+        let current = 0;
+        timer = setInterval(() => {
+          current += step;
+          if (current >= target) {
+            current = target;
+            clearInterval(timer);
+          }
+          setSightingCount(Math.floor(current));
+        }, 16);
+      })
+      .catch(() => {});
     return () => clearInterval(timer);
   }, []);
 
   const stats = [
-    { label: 'TOTAL REPORTS', value: sightingCount.toLocaleString() + '+', color: 'text-cyber-yellow' },
+    { label: 'RECORDS ACROSS 3 DATASETS', value: sightingCount ? sightingCount.toLocaleString() : '—', color: 'text-cyber-yellow' },
     { label: 'ACTIVE ZONES', value: '2,847', color: 'text-cyber-cyan' },
     { label: 'AI MODELS', value: '8', color: 'text-cyber-pink' },
     { label: 'THREAT LEVEL', value: threatLevel, color: 'threat-moderate' },
@@ -52,7 +58,7 @@ export default function Page() {
           </h2>
           <p className="text-lg text-gray-400 text-justify py-4 tracking-wider font-rajdhani leading-relaxed">
             SkyWatch is the world&apos;s most comprehensive platform for exploring and reporting Unidentified Aerial Phenomena (UAP) sightings.
-            Combining a massive database of over 500,000 reports with cutting-edge AI image generation and powerful semantic search capabilities,
+            Combining a massive database of {sightingCount ? sightingCount.toLocaleString() : 'hundreds of thousands of'} records across three sighting datasets with cutting-edge AI image generation and powerful semantic search capabilities,
             SkyWatch lets users dive deep into the mystery of UAPs, uncover hidden patterns, and contribute their own data to the ongoing search for answers.
           </p>
 

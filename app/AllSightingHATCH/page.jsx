@@ -1,34 +1,10 @@
 "use client"
 
-import React, { useEffect, useState } from 'react';
-import { Skeleton } from '@/components/ui/skeleton';
+import React from 'react';
 import { dataTableColumns } from './columns';
-import { DataTable } from '@/components/ui/data-table';
+import { SightingsBrowser } from '@/components/SightingsBrowser';
 
 export default function Page() {
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState([]);
-  const [loadedRows, setLoadedRows] = useState(50);
-
-  useEffect(() => {
-    setLoading(true);
-
-    fetch(`/api/getData3Vector?limit=${loadedRows}`)
-      .then((response) => response.json())
-      .then((data) => {
-        setData(data);
-        setLoading(false);
-      })
-      .catch((error) => {
-        console.error('Error fetching data:', error);
-        setLoading(false);
-      });
-  }, [loadedRows]);
-
-  const handleLoadMore = () => {
-    setLoadedRows((prevLoadedRows) => prevLoadedRows + 50);
-  };
-
   return (
     <div className="py-10 px-4">
       <div className="grid place-items-center">
@@ -52,22 +28,7 @@ export default function Page() {
         </p>
       </div>
 
-      {loading ? (
-        <div className="flex flex-col h-full space-y-2 p-8">
-          {['h-9 md:w-1/3', 'h-10', 'h-12', 'h-12', 'h-12', 'h-12', 'h-12', 'h-12', 'h-12'].map((classes, index) => (
-            <Skeleton key={index} className={`${classes} bg-cyber-gray`} />
-          ))}
-        </div>
-      ) : (
-        <div className="p-8">
-          <DataTable
-            columns={dataTableColumns}
-            data={data}
-            userSearchColumn='desc'
-            inputPlaceHolder='Search by description'
-          />
-        </div>
-      )}
+      <SightingsBrowser dataset="hatch" columns={dataTableColumns} searchPlaceholder="Search location or description across all records" />
     </div>
   );
 }
