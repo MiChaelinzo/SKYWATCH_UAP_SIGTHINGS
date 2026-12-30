@@ -245,7 +245,7 @@ export default async function handler(req, res) {
         );
       }
       const clean = page.map(({ _rowid, _pd, ...rest }) => rest);
-      res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=3600');
+      res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
       return res.status(200).json({ status: 'success', dataset, limit, total, rows: clean, nextCursor });
     }
 
@@ -286,7 +286,7 @@ export default async function handler(req, res) {
       else if (rows.length >= limit) nextCursor = encodeCursor({ i: i + 1, c: null });
     }
 
-    res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=3600');
+    res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
     return res.status(200).json({
       status: 'success',
       dataset,
