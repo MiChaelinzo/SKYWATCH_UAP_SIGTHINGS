@@ -90,18 +90,18 @@ function buildFilters(dataset, params) {
 // Keyset clause + ORDER BY per dataset. `cursor` is that dataset's cursor object.
 function keyset(dataset, cursor) {
   if (dataset === 'updb') {
-    const eventDate = "COALESCE(date, '0001-01-01')";
+    const eventDate = "(CASE WHEN date IS NULL OR date > CURDATE() THEN '0001-01-01' ELSE date END)";
     return {
-      order: `ORDER BY ${eventDate} DESC, CAST(id AS SIGNED) DESC`,
+      order: 'ORDER BY _pd DESC, CAST(id AS SIGNED) DESC',
       clause:
         cursor && cursor.id != null
-          ? `(${eventDate} < ? OR (${eventDate} = ? AND CAST(id AS SIGNED) < ?))`
+          ? '(_pd < ? OR (_pd = ? AND CAST(id AS SIGNED) < ?))'
           : null,
       values:
         cursor && cursor.id != null
           ? [cursor.d || '0001-01-01', cursor.d || '0001-01-01', Number(cursor.id)]
           : [],
-      cursorOf: (row) => ({ d: row._event_date, id: row.id }),
+      cursorOf: (row) => ({ d: row._pd, id: row.id }),
       rowid: true,
       parsedDate: eventDate,
     };
@@ -131,7 +131,7 @@ function keyset(dataset, cursor) {
         : null,
     values:
       cursor && cursor.r != null ? [cursor.d || '0001-01-01', cursor.d || '0001-01-01', Number(cursor.r)] : [],
-    cursorOf: (row) => ({ d: row._event_date, r: row._rowid }),
+    cursorOf: (row) => ({ d: row._pd, r: row._rowid }),
     rowid: true,
     parsedDate,
   };
@@ -158,14 +158,23 @@ async function fetchDataset(connection, dataset, params, cursor, limitPlusOne) {
   }
 
   const ks = keyset(dataset, cursor);
-  const allWhere = ks.clause ? [...where, ks.clause] : where;
-  const selectCols = ks.rowid ? `${dataset === 'main' ? '_tidb_rowid AS _rowid, ' : ''}DATE_FORMAT(${ks.parsedDate}, '%Y-%m-%d') AS _event_date, ${cfg.columns}` : cfg.columns;
   try {
-    const [rows] = await connection.query(
-      `SELECT ${selectCols} FROM ${cfg.table}${allWhere.length ? ` WHERE ${allWhere.join(' AND ')}` : ''}
-       ${ks.order} LIMIT ${limitPlusOne}`,
-      [...values, ...ks.values]
-    );
+    let rows;
+    if (ks.rowid) {
+      const innerCols = `${dataset === 'main' ? '_tidb_rowid AS _rowid, ' : ''}DATE_FORMAT(${ks.parsedDate}, '%Y-%m-%d') AS _pd, ${cfg.columns}`;
+      [rows] = await connection.query(
+        `SELECT * FROM (SELECT ${innerCols} FROM ${cfg.table}${where.length ? ` WHERE ${where.join(' AND ')}` : ''}) AS t
+         ${ks.clause ? `WHERE ${ks.clause}` : ''} ${ks.order} LIMIT ${limitPlusOne}`,
+        [...values, ...ks.values]
+      );
+    } else {
+      const allWhere = ks.clause ? [...where, ks.clause] : where;
+      [rows] = await connection.query(
+        `SELECT ${cfg.columns} FROM ${cfg.table}${allWhere.length ? ` WHERE ${allWhere.join(' AND ')}` : ''}
+         ${ks.order} LIMIT ${limitPlusOne}`,
+        [...values, ...ks.values]
+      );
+    }
     return { rows, total, cursorOf: ks.cursorOf, offset: null };
   } catch (error) {
     if (dataset === 'main' && /_tidb_rowid/i.test(error.message)) {
@@ -231,7 +240,7 @@ export default async function handler(req, res) {
           offset != null ? { o: offset + page.length } : cursorOf(page[page.length - 1])
         );
       }
-      const clean = page.map(({ _rowid, _event_date, ...rest }) => rest);
+      const clean = page.map(({ _rowid, _pd, ...rest }) => rest);
       res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=3600');
       return res.status(200).json({ status: 'success', dataset, limit, total, rows: clean, nextCursor });
     }
