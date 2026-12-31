@@ -7,7 +7,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DataTable } from '@/components/ui/data-table';
 
-export function SightingsBrowser({ dataset, columns, searchPlaceholder }) {
+const DATASET_OPTIONS = [
+  ['all', 'All datasets'], ['main', 'Main'], ['updb', 'UPDB'], ['hatch', 'HATCH'], ['geipan', 'GEIPAN'], ['bluebook', 'Blue Book'],
+];
+
+export function SightingsBrowser({ dataset: initialDataset, columns, searchPlaceholder }) {
+  const [dataset, setDataset] = useState(initialDataset);
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(null);
   const [nextCursor, setNextCursor] = useState(null);
@@ -62,6 +67,11 @@ export function SightingsBrowser({ dataset, columns, searchPlaceholder }) {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
+{initialDataset === 'all' && (
+          <select aria-label="Dataset" value={dataset} onChange={(e) => setDataset(e.target.value)} className="px-3 py-2 bg-transparent border border-cyber-cyan/40 text-white font-sharetech focus:outline-none focus:border-cyber-cyan">
+            {DATASET_OPTIONS.map(([value, label]) => <option key={value} value={value} className="bg-black">{label}</option>)}
+          </select>
+        )}
         <span className="text-xs font-sharetech text-gray-400 uppercase tracking-widest">
           {total == null
             ? 'Counting records…'

@@ -8,7 +8,9 @@ import Link from 'next/link';
 export default function Page() {
   const [threatLevel, setThreatLevel] = useState('MODERATE');
   const [sightingCount, setSightingCount] = useState(0);
-  const [datasetCount, setDatasetCount] = useState(3);
+  const [datasetCount, setDatasetCount] = useState(5);
+  const [datasets, setDatasets] = useState(null);
+  const [reference, setReference] = useState(null);
 
   useEffect(() => {
     // Live record count across all sighting datasets from /api/stats.
@@ -19,6 +21,8 @@ export default function Page() {
       .then((data) => {
         const target = Number(data.totalRecords) || 0;
         if (Number(data.datasetCount)) setDatasetCount(Number(data.datasetCount));
+        if (data.datasets) setDatasets(data.datasets);
+        if (data.reference) setReference(data.reference);
         if (!target) return;
         const duration = 2000;
         const step = target / (duration / 16);
@@ -111,6 +115,21 @@ export default function Page() {
             </div>
           ))}
         </div>
+        {datasets && (
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mt-4">
+            {Object.values(datasets).map((d) => (
+              <div key={d.label} className="cyber-card p-4 text-center">
+                <div className="text-xl font-orbitron font-bold text-cyber-cyan">{Number(d.records).toLocaleString()}</div>
+                <div className="text-[11px] font-sharetech text-gray-500 mt-1 uppercase tracking-widest">{d.label}</div>
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="text-xs text-gray-500 font-sharetech mt-4 leading-relaxed">
+          Datasets overlap, so the total is records across datasets, not unique sightings.
+          {reference?.official && <> Plus {Number(reference.official.records).toLocaleString()} official UAP releases and {Number(reference.government?.records || 0).toLocaleString()} government UFO programmes as reference records (not counted above) — see <Link href="/OfficialReleases" className="text-cyber-cyan">Official Releases</Link>.</>}
+          {' '}Data credited to its sources: UPDB and original reporters, HATCH, GEIPAN (France, CNES), Project Blue Book (US Air Force / NARA), and UFOSINT (ufosint.com) where used.
+        </p>
       </div>
 
       {/* Features Section */}
