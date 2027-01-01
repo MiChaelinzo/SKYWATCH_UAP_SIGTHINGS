@@ -12,6 +12,9 @@ const AddData = () => {
     duration: '',
     summary: '',
     posted: '',
+    latitude: '',
+    longitude: '',
+    media_url: '',
   });
 
   const [submitted, setSubmitted] = useState(false);
@@ -47,6 +50,9 @@ const AddData = () => {
           duration: '',
           summary: '',
           posted: '',
+          latitude: '',
+          longitude: '',
+          media_url: '',
         });
       } else {
         console.error('Failed to add data to the database.');
@@ -70,6 +76,9 @@ const AddData = () => {
     { label: 'Duration', name: 'duration', type: 'time' },
     { label: 'Incident Summary', name: 'summary', type: 'text', placeholder: 'Describe what you witnessed...' },
     { label: 'Report Filed', name: 'posted', type: 'text', placeholder: 'Date posted' },
+    { label: 'Latitude (GPS)', name: 'latitude', type: 'text', placeholder: 'e.g. 25.2854' },
+    { label: 'Longitude (GPS)', name: 'longitude', type: 'text', placeholder: 'e.g. 51.5310' },
+    { label: 'Image / Video URL', name: 'media_url', type: 'url', placeholder: 'https://… link to photo or video evidence' },
   ];
 
   return (
@@ -91,10 +100,21 @@ const AddData = () => {
           <div className="cyber-card p-8 md:p-10">
             {submitted && (
               <div className="mb-6 p-3 border border-green-400/50 bg-green-400/10 text-green-400 font-sharetech text-sm uppercase tracking-widest text-center">
-                ✓ Report Filed Successfully — Data Uploaded to SkyWatch Network
+                ✓ Report Filed — Pending moderation review before joining SkyWatch database
               </div>
             )}
 
+            <div className="mb-6">
+              <button type="button" className="cyber-btn w-full py-2" onClick={() => {
+                if (!navigator.geolocation) { alert('GPS is not available on this device. Enter latitude/longitude manually.'); return; }
+                navigator.geolocation.getCurrentPosition(
+                  (pos) => setFormData((prev) => ({ ...prev, latitude: pos.coords.latitude.toFixed(6), longitude: pos.coords.longitude.toFixed(6) })),
+                  () => alert('Could not get GPS location. Allow location permission or enter it manually.'),
+                  { enableHighAccuracy: true, timeout: 10000 }
+                );
+              }}>📍 Use my GPS location</button>
+              <p className="text-xs text-gray-500 font-sharetech mt-2">GPS + media evidence help verify reports. Submissions enter a pending moderation queue before joining the main database.</p>
+            </div>
             <div className="space-y-6">
               {fields.map((field) => (
                 <div key={field.name} className="relative">
