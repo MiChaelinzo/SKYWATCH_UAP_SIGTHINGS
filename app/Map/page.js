@@ -1,4 +1,5 @@
 import React from 'react'
+import ProGate from '../../components/ProGate'
 
 export default function page() {
     return (
@@ -17,6 +18,7 @@ export default function page() {
                 <div className="cyber-divider w-64 my-4"></div>
             </div>
 
+            <ProGate title="Global Map">
             <div className="grid place-items-center">
                 <div className="border-glow-cyan p-1 relative">
                     <iframe
@@ -31,6 +33,7 @@ export default function page() {
                     </div>
                 </div>
             </div>
+            </ProGate>
         </div>
     )
 }

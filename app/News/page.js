@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
+import ProGate from '../../components/ProGate';
 
 const NewsPage = () => {
   const [news, setNews] = useState([]);
@@ -41,6 +42,7 @@ const NewsPage = () => {
       </div>
 
       <div className="py-8 max-w-4xl mx-auto">
+        <ProGate title="News Feed">
         {loading ? (
           <div className="space-y-4">
             {[1, 2, 3, 4, 5].map((i) => (
@@ -83,6 +85,7 @@ const NewsPage = () => {
             ))}
           </ul>
         )}
+        </ProGate>
       </div>
     </div>
   );

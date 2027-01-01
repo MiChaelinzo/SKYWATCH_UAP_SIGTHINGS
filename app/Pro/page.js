@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import PayPalSubscribe from '../../components/PayPalSubscribe';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -30,7 +31,7 @@ export default function ProPage() {
                     SENTINEL <span className="text-cyber-pink">PRO</span>
                 </h1>
                 <p className="text-gray-500 font-sharetech text-sm uppercase tracking-widest mt-2 text-center">
-                    Stronger AI for the people who keep SkyWatch flying
+                    Map, News and stronger AI — $4.99/month, cancel anytime
                 </p>
                 <div className="cyber-divider w-64 my-4"></div>
             </div>
@@ -42,13 +43,16 @@ export default function ProPage() {
                     <li>▸ <strong className="text-cyber-yellow">Longer, deeper answers</strong> — roughly 2.5× the response length</li>
                     <li>▸ <strong className="text-cyber-yellow">Deeper database grounding</strong> — up to 30 matching sighting records analysed per question instead of 15</li>
                     <li>▸ <strong className="text-cyber-yellow">Pattern analysis</strong> — Sentinel compares shapes, places and eras across records</li>
+                    <li>▸ <strong className="text-cyber-yellow">Global Map</strong> — clustered sightings map, Pro only</li>
+                    <li>▸ <strong className="text-cyber-yellow">News Feed</strong> — latest UAP/UFO intelligence reports, Pro only</li>
                 </ul>
-                <p className="text-gray-400 font-rajdhani mt-4">
-                    How it works: <Link href="/Donate" className="text-cyber-pink underline">donate via PayPal</Link>,
-                    then Michael sends you a donor access code. Pick <em>Sentinel Pro — donors</em> in the{' '}
-                    <Link href="/Chat" className="text-cyber-cyan underline">AI Chat</Link>, paste your code once, and it stays saved on your device.
-                    Codes are issued manually — this is an independent project, not a subscription platform.
+                <p className="text-gray-400 font-rajdhani mt-4 mb-4">
+                    How it works: subscribe below via PayPal for <strong className="text-cyber-cyan">$4.99/month</strong> (cancel anytime in PayPal),
+                    then send your subscription ID and PayPal email to Michael via Instagram @michaelinzo_tech_cyborgs to receive your Pro access code.
+                    Enter the code once on Map, News or in the <Link href="/Chat" className="text-cyber-cyan underline">AI Chat</Link> and it stays saved on your device.
+                    Codes are issued manually — this is an independent project.
                 </p>
+                <PayPalSubscribe />
             </div>
 
             <div className="cyber-card p-6">
