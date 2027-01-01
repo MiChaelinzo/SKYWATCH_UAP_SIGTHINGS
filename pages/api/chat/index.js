@@ -1,13 +1,14 @@
 // Sentinel AI chat — free, keyless providers with automatic fallback,
 // grounded in the live SkyWatch TiDB sightings database. Relevant records
 // are pulled from the sighting datasets (main, UPDB, HATCH, GEIPAN,
-// Blue Book, UFOSINT), labelled [Main] / [UPDB:source] / [HATCH] / [GEIPAN] /
-// [BlueBook] / [UFOSINT], plus official-release/government-programme reference
+// Blue Book), labelled [Main] / [UPDB:source] / [HATCH] / [GEIPAN] /
+// [BlueBook], plus official-release/government-programme reference
 // context; the datasets overlap, so the same
 // event may appear more than once.
 // Primary: Kilo Gateway auto/free. Fallback: Pollinations Classic openai-fast.
 
 import mysql from 'mysql2/promise';
+import { verifyProCode } from '../../../lib/proAccess';
 
 export const config = { maxDuration: 60 };
 
@@ -46,7 +47,7 @@ const SYSTEM_PROMPT =
   'You are Sentinel, the AI analyst for SkyWatch UAP Sightings, running on the SkyWatch website. ' +
   'You DO have access to the live SkyWatch database: relevant records are provided to you below for every question. ' +
   'Never say you have no access to the database or to recent sightings. ' +
-  'Records come from several sighting datasets and each is labelled [Main], [UPDB:source], [HATCH], [GEIPAN] (France, CNES; class A-D) or [BlueBook] (US Air Force Project Blue Book) or [UFOSINT] (credited to UFOSINT, ufosint.com; structured fields only, no witness narrative; Blue Book-origin rows excluded to avoid double counting). Official government releases and programmes may also be provided, labelled [Official Release] or [Government Programme]; cite their agency and official URL when used, and do not treat them as sighting records. ' +
+  'Records come from several sighting datasets and each is labelled [Main], [UPDB:source], [HATCH], [GEIPAN] (France, CNES; class A-D) or [BlueBook] (US Air Force Project Blue Book). Official government releases and programmes may also be provided, labelled [Official Release] or [Government Programme]; cite their agency and official URL when used, and do not treat them as sighting records. ' +
   'When records are provided, answer from them, citing the dataset label (and source, where shown) plus event date, city/state, shape/type and summary for each record you mention. ' +
   'The sighting datasets overlap, so the same event may appear in more than one of them; treat likely duplicates as one sighting, not separate corroboration, and never add record counts across datasets as if they were unique sightings. ' +
   'The records provided are a matched sample, not the whole database: do not infer total counts or overall statistics from how many records are shown. ' +
@@ -71,10 +72,10 @@ const HATCH_EVENT_DATE =
 // records, split across the sighting datasets, main keeping the largest
 // share. Official/government reference context is additional (max 3+3).
 const MATCH_LIMITS = {
-  free: { main: 6, updb: 2, hatch: 2, geipan: 2, bluebook: 1, ufosint: 2 },
-  pro: { main: 12, updb: 4, hatch: 4, geipan: 3, bluebook: 3, ufosint: 4 },
+  free: { main: 7, updb: 2, hatch: 2, geipan: 2, bluebook: 2 },
+  pro: { main: 14, updb: 4, hatch: 4, geipan: 4, bluebook: 4 },
 };
-const DATASET_ORDER = ['main', 'updb', 'hatch', 'geipan', 'bluebook', 'ufosint'];
+const DATASET_ORDER = ['main', 'updb', 'hatch', 'geipan', 'bluebook'];
 
 const STOPWORDS = new Set(
   'what when where which who whom whose why how the a an and or of in on at to for from with about show tell give list find search sighting sightings ufo ufos uap recent latest newest last most any some please sentinel skywatch database records record'.split(' ')
@@ -114,7 +115,7 @@ async function fetchSightings(question, pro = false) {
   try {
     const terms = keywords(question);
     const limits = pro ? MATCH_LIMITS.pro : MATCH_LIMITS.free;
-    const matched = { main: [], updb: [], hatch: [], geipan: [], bluebook: [], ufosint: [] };
+    const matched = { main: [], updb: [], hatch: [], geipan: [], bluebook: [] };
     const reference = { official: [], government: [] };
     const failures = [];
     let successes = 0;
@@ -200,20 +201,6 @@ async function fetchSightings(question, pro = false) {
         failures.push('bluebook');
       }
 
-      const ufosint = matchClause(terms, ['city', 'state', 'country', 'shape', 'classification', 'source_origin'], 'city');
-      matched.ufosint = await run(
-        'ufosint',
-        `SELECT id, DATE_FORMAT(event_date, '%Y-%m-%d') AS event_date, event_year, city, state, country,
-                shape, classification, source_origin, source_database, quality_score, hoax_likelihood
-         FROM UFOSINT.ufosint_sightings
-         WHERE (${ufosint.where}) AND (city <> '' OR shape <> '')
-           AND COALESCE(source_origin, '') NOT LIKE '%Blue Book%'
-           AND COALESCE(source_origin, '') NOT LIKE '%BlueBook%'
-         ORDER BY (${ufosint.score}) DESC, COALESCE(event_date, MAKEDATE(event_year, 1), '0001-01-01') DESC
-         LIMIT ${limits.ufosint}`,
-        [...ufosint.params, ...ufosint.scoreParams]
-      );
-
       // Reference context: official releases + government programmes.
       const fetchReference = async (key, schema, table) => {
         try {
@@ -296,10 +283,6 @@ function formatRow(r, i) {
     const place = [r.city, r.department, r.region, 'France'].filter(Boolean).join(', ');
     return `${i + 1}. [GEIPAN] Event: ${r.observation_date || 'unknown'} | ${place} | Class: ${r.classification || 'unknown'} | Shape: ${r.shape || 'unknown'} | Case: ${r.case_id || 'unknown'} | Summary: ${String(r.summary || '').slice(0, 300)}`;
   }
-  if (r._dataset === 'ufosint') {
-    const place = [r.city, r.state, r.country].filter(Boolean).join(', ');
-    return `${i + 1}. [UFOSINT] Event: ${r.event_date || r.event_year || 'unknown'} | ${place || 'unknown location'} | Shape: ${r.shape || 'unknown'} | Class: ${r.classification || 'unknown'} | Origin: ${r.source_origin || 'unknown'}${r.source_database ? ' via ' + r.source_database : ''} | Credit: UFOSINT (ufosint.com), structured record, no witness narrative`;
-  }
   if (r._dataset === 'bluebook') {
     const parts = Object.entries(r)
       .filter(([k, v]) => k !== '_dataset' && v !== '' && v != null)
@@ -360,20 +343,11 @@ export default async function handler(req, res) {
   }
 
   const pro = req.body?.model === 'sentinel-pro';
-  if (pro) {
-    const expected = process.env.PRO_ACCESS_CODE;
-    if (!expected) {
-      return res.status(403).json({
-        error: 'Sentinel Pro is coming soon. Donate via the Donate page to support SkyWatch and get access when it launches.',
-        proLocked: true,
-      });
-    }
-    if (typeof req.body?.proCode !== 'string' || req.body.proCode.trim() !== expected) {
-      return res.status(403).json({
-        error: 'Sentinel Pro needs a donor access code. Donate via the Donate page, then enter the code Michael sends you.',
-        proLocked: true,
-      });
-    }
+  if (pro && !(await verifyProCode(req.body?.proCode))) {
+    return res.status(403).json({
+      error: 'Sentinel Pro needs an active SKYWATCH Pro subscription code. Subscribe on the Pro page, claim your unique code, then enter it here.',
+      proLocked: true,
+    });
   }
 
   const question = req.body?.question ?? req.body?.message;
@@ -400,7 +374,7 @@ export default async function handler(req, res) {
   let dbContext = 'Database lookup failed this time; answer generally and say the database lookup failed, not that you have no access.';
   let grounded = false;
   let matched = 0;
-  let matchedByDataset = { main: 0, updb: 0, hatch: 0, geipan: 0, bluebook: 0, ufosint: 0 };
+  let matchedByDataset = { main: 0, updb: 0, hatch: 0, geipan: 0, bluebook: 0 };
   try {
     const { rows, recent, reference, matchedByDataset: byDataset, failures } = await fetchSightings(question, pro);
     grounded = true;
@@ -408,8 +382,8 @@ export default async function handler(req, res) {
     matchedByDataset = byDataset;
     dbContext =
       (rows.length
-        ? `Records matching the question, from overlapping sighting datasets (Main: ${byDataset.main}, UPDB: ${byDataset.updb}, HATCH: ${byDataset.hatch}, GEIPAN: ${byDataset.geipan}, BlueBook: ${byDataset.bluebook}, UFOSINT: ${byDataset.ufosint}; the same event may appear in more than one dataset):\n${formatRows(rows)}\n`
-        : 'No records matched the question keywords in any sighting dataset (Main, UPDB, HATCH, GEIPAN, BlueBook, UFOSINT).\n') +
+        ? `Records matching the question, from overlapping sighting datasets (Main: ${byDataset.main}, UPDB: ${byDataset.updb}, HATCH: ${byDataset.hatch}, GEIPAN: ${byDataset.geipan}, BlueBook: ${byDataset.bluebook}; the same event may appear in more than one dataset):\n${formatRows(rows)}\n`
+        : 'No records matched the question keywords in any sighting dataset (Main, UPDB, HATCH, GEIPAN, BlueBook).\n') +
       (reference.official.length
         ? `Official government releases matching the question (reference context, not sighting records):\n${formatReference(reference.official, 'Official Release')}\n`
         : '') +

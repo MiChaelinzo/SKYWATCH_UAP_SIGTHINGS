@@ -48,9 +48,9 @@ export default function ProPage() {
                 </ul>
                 <p className="text-gray-400 font-rajdhani mt-4 mb-4">
                     How it works: subscribe below via PayPal for <strong className="text-cyber-cyan">$4.99/month</strong> (cancel anytime in PayPal),
-                    then send your subscription ID and PayPal email to Michael via Instagram @michaelinzo_tech_cyborgs to receive your Pro access code.
+                    then claim your unique Pro code with your PayPal email.
                     Enter the code once on Map, News or in the <Link href="/Chat" className="text-cyber-cyan underline">AI Chat</Link> and it stays saved on your device.
-                    Codes are issued manually — this is an independent project.
+                    Each subscriber gets a unique code tied to their subscription; cancelled subscriptions lose access.
                 </p>
                 <PayPalSubscribe />
             </div>

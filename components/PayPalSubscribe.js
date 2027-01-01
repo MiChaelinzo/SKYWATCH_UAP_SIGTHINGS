@@ -10,6 +10,9 @@ export default function PayPalSubscribe() {
     const rendered = useRef(false);
     const [subscriptionId, setSubscriptionId] = useState('');
     const [error, setError] = useState('');
+    const [email, setEmail] = useState('');
+    const [code, setCode] = useState('');
+    const [claiming, setClaiming] = useState(false);
 
     useEffect(() => {
         if (rendered.current) return;
@@ -40,7 +43,26 @@ export default function PayPalSubscribe() {
                 <div className="border border-cyber-cyan/40 p-4 mt-4 text-left">
                     <p className="text-cyber-cyan font-orbitron uppercase tracking-wider text-sm mb-2">Subscription confirmed</p>
                     <p className="text-gray-300 font-rajdhani">Subscription ID: <span className="font-sharetech text-cyber-yellow break-all">{subscriptionId}</span></p>
-                    <p className="text-gray-400 font-rajdhani mt-2">Send this ID and your PayPal email to Michael via Instagram @michaelinzo_tech_cyborgs to receive your Pro access code for Map, News and Sentinel Pro.</p>
+                    <p className="text-gray-400 font-rajdhani mt-2">Enter your PayPal email to claim your unique Pro code for Map, News and Sentinel Pro. Claiming again rotates the code and invalidates the old one.</p>
+                    {!code && (
+                        <form className="mt-3 space-y-3" onSubmit={async (e) => {
+                            e.preventDefault(); setClaiming(true); setError('');
+                            try {
+                                const r = await fetch('/api/pro/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscriptionId, email }) });
+                                const d = await r.json().catch(() => ({}));
+                                if (r.ok && d.code) { setCode(d.code); localStorage.setItem('skywatch-pro-code', d.code); }
+                                else setError(d.error || 'Could not claim a code right now.');
+                            } catch { setError('Could not claim a code right now.'); }
+                            setClaiming(false);
+                        }}>
+                            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="PayPal email"
+                                className="w-full bg-cyber-darker border border-cyber-cyan/30 px-4 py-3 text-gray-200 font-sharetech" />
+                            <button type="submit" disabled={claiming} className="border border-cyber-cyan/60 text-cyber-cyan px-6 py-2 font-sharetech uppercase tracking-widest text-sm hover:bg-cyber-cyan/10 disabled:opacity-50">
+                                {claiming ? 'Claiming…' : 'Claim my Pro code'}
+                            </button>
+                        </form>
+                    )}
+                    {code && <p className="text-gray-300 font-rajdhani mt-3">Your unique Pro code: <span className="font-sharetech text-cyber-yellow break-all">{code}</span><br />Saved on this device. Keep it private — it is tied to your subscription.</p>}
                 </div>
             )}
         </div>

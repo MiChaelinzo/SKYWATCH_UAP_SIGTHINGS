@@ -1,10 +1,7 @@
 import { NextResponse } from 'next/server';
+import { verifyProCode } from '../../../../lib/proAccess';
 
 export async function POST(request) {
-    const expected = process.env.PRO_ACCESS_CODE;
-    if (!expected) {
-        return NextResponse.json({ ok: false, error: 'Pro access is not configured yet.' }, { status: 503 });
-    }
     let code = '';
     try {
         const body = await request.json();
@@ -12,8 +9,6 @@ export async function POST(request) {
     } catch {
         return NextResponse.json({ ok: false, error: 'Invalid request.' }, { status: 400 });
     }
-    if (code && code === expected) {
-        return NextResponse.json({ ok: true });
-    }
-    return NextResponse.json({ ok: false, error: 'That code was not accepted.' }, { status: 401 });
+    if (await verifyProCode(code)) return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: false, error: 'That code was not accepted or the subscription is not active.' }, { status: 401 });
 }
