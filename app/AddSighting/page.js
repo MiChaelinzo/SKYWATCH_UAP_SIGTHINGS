@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useState, useEffect } from 'react';
+import ProGate from '../../components/ProGate';
 
 const AddData = () => {
   const [formData, setFormData] = useState({
@@ -32,7 +33,7 @@ const AddData = () => {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, proCode: localStorage.getItem('skywatch-pro-code') || '' }),
       });
 
       if (response.ok) {
@@ -85,6 +86,7 @@ const AddData = () => {
       </div>
 
       <div className="grid place-items-center py-8">
+        <ProGate title="Add Sighting">
         <form onSubmit={handleSubmit} className="w-full max-w-2xl">
           <div className="cyber-card p-8 md:p-10">
             {submitted && (
@@ -121,6 +123,7 @@ const AddData = () => {
             </div>
           </div>
         </form>
+        </ProGate>
       </div>
 
       {/* Footnote */}

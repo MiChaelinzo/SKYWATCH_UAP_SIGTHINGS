@@ -31,7 +31,7 @@ export default function ProPage() {
                     SENTINEL <span className="text-cyber-pink">PRO</span>
                 </h1>
                 <p className="text-gray-500 font-sharetech text-sm uppercase tracking-widest mt-2 text-center">
-                    Map, News and stronger AI — $4.99/month, cancel anytime
+                    Map, News, Add Sighting, Official Releases and stronger AI — $4.99/month, cancel anytime
                 </p>
                 <div className="cyber-divider w-64 my-4"></div>
             </div>
@@ -45,6 +45,8 @@ export default function ProPage() {
                     <li>▸ <strong className="text-cyber-yellow">Pattern analysis</strong> — Sentinel compares shapes, places and eras across records</li>
                     <li>▸ <strong className="text-cyber-yellow">Global Map</strong> — clustered sightings map, Pro only</li>
                     <li>▸ <strong className="text-cyber-yellow">News Feed</strong> — latest UAP/UFO intelligence reports, Pro only</li>
+                    <li>▸ <strong className="text-cyber-yellow">Add Sighting</strong> — file reports, Pro only to protect data quality from spam</li>
+                    <li>▸ <strong className="text-cyber-yellow">Official Releases</strong> — government releases and programmes, Pro only</li>
                 </ul>
                 <p className="text-gray-400 font-rajdhani mt-4 mb-4">
                     How it works: subscribe below via PayPal for <strong className="text-cyber-cyan">$4.99/month</strong> (cancel anytime in PayPal),

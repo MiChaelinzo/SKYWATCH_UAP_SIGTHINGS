@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from 'react';
+import ProGate from '../../components/ProGate';
 
 function ReleaseCard({ item }) {
   const title = item.title || item.name || item.programme || item.program || 'Untitled release';
@@ -69,6 +70,7 @@ export default function Page() {
         National Archives RG 615, AARO reports, France&apos;s GEIPAN, the UK MoD files and more, each linked to its official source.
       </p>
 
+      <div className="mt-6"><ProGate title="Official Releases">
       <input
         className="w-full md:max-w-md px-4 py-2 mt-6 bg-transparent border border-cyber-cyan/40 text-white font-sharetech placeholder:text-gray-500 focus:outline-none focus:border-cyber-cyan"
         placeholder="Search agency, country or release"
@@ -109,6 +111,7 @@ export default function Page() {
           )}
         </>
       )}
+      </ProGate></div>
     </div>
   );
 }

@@ -1,10 +1,18 @@
 import mysql from 'mysql2';
+import { verifyProCode } from '../../../lib/proAccess';
 
-export default function handler(req, res) {
+export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  if (!(await verifyProCode(req.body?.proCode))) {
+    return res.status(403).json({ error: 'Add Sighting is SKYWATCH Pro only. Subscribe on the Pro page and enter your unique code.' });
+  }
+  const { event_date_time, city, state_provinces, shape, duration, summary, posted } = req.body || {};
+  if (!city || !summary || String(summary).length < 10 || String(summary).length > 2000 || String(city).length > 120) {
+    return res.status(400).json({ error: 'City and a summary of 10-2000 characters are required.' });
+  }
   const connection = mysql.createConnection({
     host: process.env.DB_HOST,
     port: 4000,
@@ -26,7 +34,6 @@ export default function handler(req, res) {
       return res.status(500).json({ error: 'Failed to connect to the database.' });
     }
 
-    const { event_date_time, city, state_provinces, shape, duration, summary, posted } = req.body;
 
     connection.query(
       'INSERT INTO UAP_Sightings (event_date_time, city, state_provinces, shape, duration, summary, posted) VALUES (?, ?, ?, ?, ?, ?, ?)',
