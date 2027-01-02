@@ -42,8 +42,8 @@ export default function Page() {
 
   const stats = [
     { label: `RECORDS ACROSS ${datasetCount} DATASETS`, value: sightingCount ? sightingCount.toLocaleString() : '—', color: 'text-cyber-yellow' },
-    { label: 'ACTIVE ZONES', value: '2,847', color: 'text-cyber-cyan' },
-    { label: 'AI MODELS', value: '8', color: 'text-cyber-pink' },
+    { label: 'DATASETS', value: String(datasetCount), color: 'text-cyber-cyan' },
+    { label: 'SKYWATCH PRO', value: '$4.99/mo', color: 'text-cyber-pink' },
     { label: 'THREAT LEVEL', value: threatLevel, color: 'threat-moderate' },
   ];
 
@@ -63,9 +63,9 @@ export default function Page() {
             UAP Surveillance Network
           </h2>
           <p className="text-lg text-gray-400 text-justify py-4 tracking-wider font-rajdhani leading-relaxed">
-            SkyWatch is the world&apos;s most comprehensive platform for exploring and reporting Unidentified Aerial Phenomena (UAP) sightings.
-            Combining a massive database of {sightingCount ? sightingCount.toLocaleString() : 'hundreds of thousands of'} records across {datasetCount} sighting datasets (including France&apos;s GEIPAN and Project Blue Book) with cutting-edge AI image generation and powerful semantic search capabilities,
-            SkyWatch lets users dive deep into the mystery of UAPs, uncover hidden patterns, and contribute their own data to the ongoing search for answers.
+            SkyWatch is a platform for exploring reported Unidentified Aerial Phenomena (UAP) sightings.
+            It brings together {sightingCount ? sightingCount.toLocaleString() : '206,148'} records across {datasetCount} datasets (including France&apos;s GEIPAN and Project Blue Book) with AI Sentinel analysis and search.
+            Datasets overlap, so the total is records across datasets, not unique sightings. SKYWATCH Pro ($4.99/month) unlocks the Global Map, News, Add Sighting, Official Releases, and Sentinel Pro.
           </p>
 
           <div className="flex gap-4 flex-wrap">
@@ -79,9 +79,9 @@ export default function Page() {
                 AI Sentinel
               </button>
             </Link>
-            <Link href="/Donate">
+            <Link href="/Pro">
               <button className="relative px-6 py-2 font-rajdhani font-bold uppercase tracking-wider text-cyber-pink border border-cyber-pink hover:bg-cyber-pink/10 transition-all duration-200 text-lg">
-                Donate
+                Pro — $4.99/mo
               </button>
             </Link>
           </div>
@@ -168,17 +168,15 @@ export default function Page() {
             <li className="flex items-start gap-3">
               <span className="text-cyber-cyan mt-1">▸</span>
               <span>
-                <strong className="text-cyber-cyan">Easy MySQL Migration:</strong>{' '}
-                Seamlessly migrate to{' '}
-                <a href="https://tidbcloud.com/" target="_blank" rel="noopener noreferrer" className="text-cyber-yellow hover:text-glow-yellow transition-all">&quot;TIDB Cloud Serverless&quot;</a>{' '}
-                to unlock powerful new features without rewriting your application.
+                <strong className="text-cyber-cyan">SKYWATCH Pro:</strong>{' '}
+                Global Map, News, Add Sighting with GPS and media links, Official Releases, and Sentinel Pro — $4.99/month, cancel anytime, with a unique code tied to your subscription.
               </span>
             </li>
             <li className="flex items-start gap-3">
               <span className="text-cyber-yellow mt-1">▸</span>
               <span>
                 <strong className="text-cyber-yellow">Lightning Queries:</strong>{' '}
-                Incredibly responsive search across our massive UAP database. No more waiting for results.
+                Search and filter sighting records across all five datasets, with per-dataset counts shown honestly.
               </span>
             </li>
           </ul>
