@@ -1,6 +1,6 @@
 /** @type {import('next').NextConfig} */
 // Content-Security-Policy is Report-Only for now: it documents the intended
-// allow-list (PayPal SDK/checkout, Google Fonts, Leaflet + ArcGIS map tiles,
+// allow-list (PayPal SDK/checkout, Google Fonts, Leaflet + CARTO/ArcGIS map tiles,
 // https images/media) without risking a broken checkout or map. Watch for
 // violations, then promote it to an enforcing Content-Security-Policy.
 const cspReportOnly = [
@@ -10,7 +10,7 @@ const cspReportOnly = [
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",
     "media-src 'self' data: blob: https:",
-    "connect-src 'self' https://www.paypal.com https://www.paypalobjects.com https://server.arcgisonline.com",
+    "connect-src 'self' https://www.paypal.com https://www.paypalobjects.com https://server.arcgisonline.com https://*.basemaps.cartocdn.com",
     "frame-src 'self' https://www.paypal.com https://www.sandbox.paypal.com",
     "worker-src 'self' blob:",
     "object-src 'none'",

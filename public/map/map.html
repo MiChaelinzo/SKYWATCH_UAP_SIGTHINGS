@@ -1,186 +1,187 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <style>
-        body { margin: 0; padding: 0; background: #050510; font-family: monospace; }
-        #map { position: absolute; top: 0; bottom: 0; width: 100%; background: #050510; }
-        #status {
-            position: absolute; z-index: 1000; top: 10px; left: 10px; max-width: 70%;
-            color: #00f0ff; background: rgba(5,5,16,.85); border: 1px solid rgba(0,240,255,.4);
-            padding: 6px 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
-        }
-        #legend {
-            position: absolute; z-index: 1000; bottom: 24px; right: 10px;
-            color: #d6d6e6; background: rgba(5,5,16,.85); border: 1px solid rgba(255,214,0,.4);
-            padding: 8px 10px; font-size: 12px; line-height: 1.7;
-        }
-        #legend label { cursor: pointer; display: block; }
-        #legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%;
-            margin: 0 4px 0 2px; vertical-align: middle; }
-        #legend .note { color: #8a8aa3; font-size: 10px; line-height: 1.4; margin-top: 4px; max-width: 230px; }
-        .cluster-label {
-            color: #fff; font: bold 11px monospace; text-align: center;
-            text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none;
-        }
-        .leaflet-popup-content-wrapper { background: #0a0a1a; color: #d6d6e6; border: 1px solid rgba(255,214,0,.4); border-radius: 0; }
-        .leaflet-popup-tip { background: #0a0a1a; }
-        .leaflet-popup-content h3 { color: #ffd600; margin: 0 0 4px; font-size: 14px; }
-        .leaflet-popup-content p { margin: 2px 0; font-size: 12px; }
-        .leaflet-popup-content button {
-            margin-top: 6px; background: transparent; color: #00f0ff; cursor: pointer;
-            border: 1px solid rgba(0,240,255,.5); font-family: monospace; padding: 3px 8px;
-        }
-    </style>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SKYWATCH Live Colour Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#b8d8e8;font-family:monospace}
+#map{position:absolute;top:0;bottom:0;width:100%;background:#b8d8e8}
+.panel{position:absolute;z-index:1000;color:#e8f6ff;background:rgba(5,10,24,.88);
+border:1px solid rgba(0,240,255,.45);padding:8px 11px;font-size:12px;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+#status{top:10px;left:54px;max-width:min(620px,72%)}
+#status .live{color:#7CFC00;font-weight:bold}
+#status button,#recent button{background:transparent;color:#00f0ff;cursor:pointer;
+border:1px solid rgba(0,240,255,.55);font-family:monospace;padding:2px 8px}
+#legend{bottom:24px;right:10px;line-height:1.75;max-width:270px}
+#legend label{cursor:pointer;display:block;white-space:nowrap}
+#legend .dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin:0 5px 0 2px;
+vertical-align:middle;border:2px solid #fff}
+#legend .note{color:#a9b8cc;font-size:10px;line-height:1.45;margin-top:5px;white-space:normal}
+#recent{left:10px;bottom:24px;width:min(300px,62vw);max-height:46%;overflow:auto}
+#recent h3{margin:0 0 6px;color:#ffd600;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+#recent .item{display:block;width:100%;text-align:left;border:0;border-top:1px solid rgba(255,255,255,.14);
+color:#e8f6ff;padding:6px 2px;line-height:1.35}
+#recent .item:hover{background:rgba(0,240,255,.12)}
+#recent .date{color:#ff5fd2;font-weight:bold}
+#loading{top:50%;left:50%;transform:translate(-50%,-50%);display:none;text-align:center}
+.spinner{width:34px;height:34px;margin:0 auto 8px;border-radius:50%;
+border:4px solid rgba(0,240,255,.25);border-top-color:#00f0ff;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.cluster-label{color:#fff;font:bold 11px monospace;text-align:center;
+text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none}
+.pulse-wrap{background:transparent;border:0}
+.pulse{width:14px;height:14px;border-radius:50%;background:#ff2fb3;border:2px solid #fff;
+box-shadow:0 0 0 0 rgba(255,47,179,.65);animation:pulse 1.6s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 18px rgba(255,47,179,0)}100%{box-shadow:0 0 0 0 rgba(255,47,179,0)}}
+.leaflet-popup-content-wrapper{background:#0a1226;color:#e8f6ff;border:1px solid rgba(255,214,0,.55);border-radius:6px}
+.leaflet-popup-tip{background:#0a1226}
+.leaflet-popup-content h3{color:#ffd600;margin:0 0 4px;font-size:14px}
+.leaflet-popup-content p{margin:2px 0;font-size:12px;line-height:1.45}
+.leaflet-popup-content .meta{color:#9fd8ff}
+.leaflet-popup-content button{margin-top:6px;background:transparent;color:#00f0ff;cursor:pointer;
+border:1px solid rgba(0,240,255,.55);font-family:monospace;padding:3px 8px}
+.leaflet-control-layers{font-family:monospace;font-size:12px}
+@media(max-width:640px){#recent{display:none}#legend{max-width:215px;font-size:11px}
+#status{max-width:66%;font-size:11px}}
+</style>
 </head>
 <body>
-    <div id="status">Loading sightings…</div>
-    <div id="map"></div>
-    <div id="legend">
-        <label><input type="checkbox" id="ds-updb" checked>
-            <span class="dot" style="background:#00f0ff"></span>UPDB <span id="count-updb"></span></label>
-        <label><input type="checkbox" id="ds-hatch" checked>
-            <span class="dot" style="background:#ffd600"></span>HATCH <span id="count-hatch"></span></label>
-        <div class="note">Clusters sized by report count; zoom in for individual
-            sightings. Datasets overlap — counts are records, not unique sightings.</div>
-    </div>
-    <script>
-        // Leaflet + Esri World Dark Gray Canvas tiles — keyless.
-        // Data comes from /api/map (bbox/zoom aggregation): UPDB clustered in
-        // SQL on TiDB, HATCH from a precomputed server-side extract. The old
-        // version downloaded the whole 23.7 MB hatch_udb.json and plotted
-        // ~18k markers; each pan/zoom now fetches a few KB of clusters.
-        const map = L.map('map', { renderer: L.canvas(), worldCopyJump: true })
-            .setView([25, 10], 2);
-        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-            attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
-            maxZoom: 16
-        }).addTo(map);
-        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
-            attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
-            maxZoom: 16
-        }).addTo(map);
-
-        const COLORS = { updb: '#00f0ff', hatch: '#ffd600' };
-        const NAMES = { updb: 'UPDB', hatch: 'HATCH' };
-        const layer = L.layerGroup().addTo(map);
-        const status = document.getElementById('status');
-        const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
-            ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        const fmt = (n) => n == null ? '?' : Number(n).toLocaleString();
-
-        window.__zoomTo = (lat, lng) =>
-            map.setView([lat, lng], Math.min(map.getZoom() + 2, 12));
-
-        function selectedDataset() {
-            const updb = document.getElementById('ds-updb').checked;
-            const hatch = document.getElementById('ds-hatch').checked;
-            if (updb && hatch) return 'all';
-            if (updb) return 'updb';
-            if (hatch) return 'hatch';
-            return null;
-        }
-
-        function render(data) {
-            layer.clearLayers();
-            if (data.mode === 'clusters') {
-                const clusters = data.clusters || [];
-                // Count labels are DOM nodes; label everything when there are
-                // few clusters, only the big ones when there are many.
-                const labelAll = clusters.length <= 300;
-                for (const c of clusters) {
-                    const radius = Math.min(26, 6 + 4 * Math.log10(Math.max(1, c.count)));
-                    L.circleMarker([c.lat, c.lng], {
-                        radius, color: COLORS[c.dataset], weight: 1,
-                        fillColor: COLORS[c.dataset], fillOpacity: 0.45
-                    }).bindPopup(
-                        `<h3>${fmt(c.count)} reports — ${NAMES[c.dataset]}</h3>` +
-                        `<p>Clustered sightings in this area. Zoom in to split it up.</p>` +
-                        `<button onclick="__zoomTo(${c.lat},${c.lng})">Zoom in</button>`
-                    ).addTo(layer);
-                    if (labelAll || c.count >= 20) {
-                        L.marker([c.lat, c.lng], {
-                            interactive: false,
-                            icon: L.divIcon({
-                                className: 'cluster-label',
-                                html: fmt(c.count),
-                                iconSize: [40, 14], iconAnchor: [20, 7]
-                            })
-                        }).addTo(layer);
-                    }
-                }
-            } else {
-                for (const p of data.points || []) {
-                    const place = [p.city, p.country].filter(Boolean).join(', ') || 'Unknown location';
-                    L.circleMarker([p.lat, p.lng], {
-                        radius: 4, color: COLORS[p.dataset], weight: 1,
-                        fillColor: COLORS[p.dataset], fillOpacity: 0.6
-                    }).bindPopup(
-                        `<h3>${esc(place)}</h3>` +
-                        `<p>${esc(p.date || '')} · ${esc(p.source || NAMES[p.dataset])} (${NAMES[p.dataset]})</p>` +
-                        `<p>${esc(p.description || '')}</p>`
-                    ).addTo(layer);
-                }
-            }
-
-            const parts = [];
-            let truncated = false;
-            for (const ds of ['updb', 'hatch']) {
-                const d = data.datasets && data.datasets[ds];
-                const el = document.getElementById('count-' + ds);
-                if (!d) { el.textContent = ''; continue; }
-                el.textContent = `— ${fmt(d.inView)} in view / ${fmt(d.total)} mapped`;
-                if (d.inView != null) parts.push(`${fmt(d.inView)} ${NAMES[ds]}`);
-                truncated = truncated || d.truncated;
-            }
-            status.textContent =
-                (parts.length ? parts.join(' + ') + ' reports in view' : 'No reports in view') +
-                (data.mode === 'clusters' ? ' — clustered' : ' — individual sightings') +
-                (truncated ? ' · capped, zoom in for all' : '') +
-                (data.warning ? ' · ' + data.warning : '');
-        }
-
-        let seq = 0;
-        let inFlight = null;
-        async function load() {
-            const dataset = selectedDataset();
-            if (!dataset) {
-                layer.clearLayers();
-                status.textContent = 'Select a dataset';
-                return;
-            }
-            const b = map.getBounds();
-            const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
-                .map(n => n.toFixed(5)).join(',');
-            const mine = ++seq;
-            if (inFlight) inFlight.abort();
-            inFlight = new AbortController();
-            try {
-                const response = await fetch(
-                    `/api/map?bbox=${bbox}&zoom=${map.getZoom()}&dataset=${dataset}`,
-                    { signal: inFlight.signal });
-                if (!response.ok) throw new Error('map API HTTP ' + response.status);
-                const data = await response.json();
-                if (mine !== seq) return; // a newer pan/zoom superseded this
-                render(data);
-            } catch (error) {
-                if (error.name === 'AbortError' || mine !== seq) return;
-                console.error('Error loading map data:', error);
-                status.textContent = 'Failed to load sightings — pan or zoom to retry';
-            }
-        }
-
-        let timer = null;
-        map.on('moveend', () => {
-            clearTimeout(timer);
-            timer = setTimeout(load, 300);
-        });
-        document.getElementById('ds-updb').addEventListener('change', load);
-        document.getElementById('ds-hatch').addEventListener('change', load);
-        load();
-    </script>
+<div id="status" class="panel"><span class="live">● LIVE COLOUR MAP</span> — loading sightings…</div>
+<div id="loading" class="panel"><div class="spinner"></div>Loading live sightings…</div>
+<div id="map"></div>
+<div id="recent" class="panel"><h3>Latest reports</h3><div id="recent-list">Loading latest UPDB reports…</div></div>
+<div id="legend" class="panel">
+<label><input type="checkbox" id="ds-updb" checked><span class="dot" style="background:#2563eb"></span>UPDB <span id="count-updb"></span></label>
+<label><input type="checkbox" id="ds-hatch" checked><span class="dot" style="background:#f59e0b"></span>HATCH <span id="count-hatch"></span></label>
+<label><input type="checkbox" id="ds-bluebook" checked><span class="dot" style="background:#dc2626"></span>Blue Book <span id="count-bluebook"></span></label>
+<label><input type="checkbox" id="ds-recent" checked><span class="dot" style="background:#ff2fb3"></span>Latest pulse</label>
+<div class="note">Colour basemap by default — switch to Satellite or Dark at top right.
+Clusters sized by report count; zoom in for individual sightings.
+Main + GEIPAN have no coordinates, so they cannot be plotted.
+Datasets overlap — counts are records, not unique sightings.</div>
+</div>
+<script>
+// Live colour map: CARTO Voyager colour tiles (keyless, OSM data), with
+// Esri satellite + dark alternatives. Data: /api/map (bbox/zoom
+// aggregation over UPDB + HATCH + Project Blue Book).
+const colour=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{
+attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+subdomains:'abcd',maxZoom:19});
+const satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{
+attribution:'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics',maxZoom:18});
+const dark=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{
+attribution:'Tiles &copy; Esri — Esri, DeLorme, NAVTEQ',maxZoom:16});
+const map=L.map('map',{renderer:L.canvas(),worldCopyJump:true,layers:[colour]}).setView([25,10],2);
+L.control.layers({'Colour':colour,'Satellite':satellite,'Dark':dark},null,
+{position:'topright',collapsed:false}).addTo(map);
+L.control.scale({imperial:false}).addTo(map);
+const COLORS={updb:'#2563eb',hatch:'#f59e0b',bluebook:'#dc2626'};
+const NAMES={updb:'UPDB',hatch:'HATCH',bluebook:'Project Blue Book'};
+const DATASETS=['updb','hatch','bluebook'];
+const layer=L.layerGroup().addTo(map);
+const recentLayer=L.layerGroup().addTo(map);
+const status=document.getElementById('status');
+const loading=document.getElementById('loading');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>n==null?'?':Number(n).toLocaleString();
+window.__zoomTo=(lat,lng)=>map.setView([lat,lng],Math.min(map.getZoom()+2,12));
+function popupHtml(p){
+const place=[p.city,p.location,p.country].filter(Boolean).join(', ')||'Unknown location';
+const meta=[p.date,p.shape,p.source||NAMES[p.dataset],NAMES[p.dataset]].filter(Boolean).join(' · ');
+return `<h3>${esc(place)}</h3><p class="meta">${esc(meta)}</p><p>${esc(p.description||'No summary in this dataset.')}</p>`;
+}
+function selectedDatasets(){return DATASETS.filter(ds=>document.getElementById('ds-'+ds).checked);}
+function render(data){
+layer.clearLayers();
+if(data.mode==='clusters'){
+const clusters=data.clusters||[];const labelAll=clusters.length<=300;
+for(const c of clusters){
+const radius=Math.min(26,6+4*Math.log10(Math.max(1,c.count)));
+L.circleMarker([c.lat,c.lng],{radius,color:'#ffffff',weight:1.5,
+fillColor:COLORS[c.dataset],fillOpacity:0.72}).bindPopup(
+`<h3>${fmt(c.count)} reports — ${NAMES[c.dataset]}</h3>`+
+`<p>Clustered sightings in this area. Zoom in to split it up.</p>`+
+`<button onclick="__zoomTo(${c.lat},${c.lng})">Zoom in</button>`).addTo(layer);
+if(labelAll||c.count>=20){
+L.marker([c.lat,c.lng],{interactive:false,icon:L.divIcon({className:'cluster-label',
+html:fmt(c.count),iconSize:[44,14],iconAnchor:[22,7]})}).addTo(layer);
+}}}else{
+for(const p of data.points||[]){
+L.circleMarker([p.lat,p.lng],{radius:5,color:'#ffffff',weight:1.5,
+fillColor:COLORS[p.dataset],fillOpacity:0.88}).bindPopup(popupHtml(p)).addTo(layer);
+}}
+const parts=[];let truncated=false;
+for(const ds of DATASETS){
+const d=data.datasets&&data.datasets[ds];
+const el=document.getElementById('count-'+ds);
+if(!d){el.textContent='';continue;}
+el.textContent=`— ${fmt(d.inView)} in view / ${fmt(d.total)} mapped`;
+if(d.inView!=null)parts.push(`${fmt(d.inView)} ${NAMES[ds]}`);
+truncated=truncated||d.truncated;
+}
+status.innerHTML='<span class="live">● LIVE COLOUR MAP</span> — '+esc(
+(parts.length?parts.join(' + ')+' reports in view':'No reports in view')+
+(data.mode==='clusters'?' — clustered':' — individual sightings')+
+(truncated?' · capped, zoom in for all':'')+(data.warning?' · '+data.warning:''));
+}
+let seq=0,inFlight=null;
+async function load(){
+const selected=selectedDatasets();
+if(!selected.length){layer.clearLayers();
+status.innerHTML='<span class="live">● LIVE COLOUR MAP</span> — select a dataset';return;}
+const b=map.getBounds();
+const bbox=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].map(n=>n.toFixed(5)).join(',');
+const mine=++seq;
+if(inFlight)inFlight.abort();
+inFlight=new AbortController();loading.style.display='block';
+try{
+const response=await fetch(`/api/map?bbox=${bbox}&zoom=${map.getZoom()}&dataset=${selected.join(',')}`,
+{signal:inFlight.signal});
+if(!response.ok)throw new Error('map API HTTP '+response.status);
+const data=await response.json();
+if(mine!==seq)return;
+render(data);
+}catch(error){
+if(error.name==='AbortError'||mine!==seq)return;
+console.error('Error loading map data:',error);
+status.innerHTML='<span class="live">● LIVE COLOUR MAP</span> — failed to load sightings. '+
+'<button onclick="window.__reloadMap()">Retry</button>';
+}finally{if(mine===seq)loading.style.display='none';}
+}
+window.__reloadMap=load;
+async function loadRecent(){
+const list=document.getElementById('recent-list');
+try{
+const response=await fetch('/api/map?recentOnly=1');
+if(!response.ok)throw new Error('recent API HTTP '+response.status);
+const data=await response.json();const recent=data.recent||[];
+recentLayer.clearLayers();list.innerHTML='';
+if(!recent.length){list.textContent='No dated reports with coordinates found.';return;}
+for(const p of recent){
+const place=[p.city,p.country].filter(Boolean).join(', ')||'Unknown location';
+const marker=L.marker([p.lat,p.lng],{icon:L.divIcon({className:'pulse-wrap',
+html:'<div class="pulse"></div>',iconSize:[18,18],iconAnchor:[9,9]})})
+.bindPopup(popupHtml(p)).addTo(recentLayer);
+const btn=document.createElement('button');btn.className='item';
+btn.innerHTML=`<span class="date">${esc(p.date||'')}</span> — ${esc(place)}`;
+btn.title=p.description||'';
+btn.addEventListener('click',()=>{map.setView([p.lat,p.lng],Math.max(map.getZoom(),7));
+setTimeout(()=>marker.openPopup(),350);});
+list.appendChild(btn);
+}}catch(error){
+console.error('Error loading recent sightings:',error);
+list.innerHTML='Latest reports unavailable. <button onclick="window.__reloadRecent()">Retry</button>';
+}}
+window.__reloadRecent=loadRecent;
+let timer=null;
+map.on('moveend',()=>{clearTimeout(timer);timer=setTimeout(load,300);});
+for(const ds of DATASETS)document.getElementById('ds-'+ds).addEventListener('change',load);
+document.getElementById('ds-recent').addEventListener('change',e=>{
+if(e.target.checked)recentLayer.addTo(map);else map.removeLayer(recentLayer);});
+load();loadRecent();
+</script>
 </body>
 </html>

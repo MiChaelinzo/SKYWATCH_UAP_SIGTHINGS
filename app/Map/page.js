@@ -13,7 +13,7 @@ export default function page() {
                     GLOBAL MAP
                 </h1>
                 <h2 className="text-sm text-center text-gray-500 font-sharetech uppercase tracking-widest mt-2">
-                    Clustered Sightings — UPDB + HATCH Datasets
+                    Live Colour Map — UPDB + HATCH + Project Blue Book
                 </h2>
                 <div className="cyber-divider w-64 my-4"></div>
             </div>
@@ -23,10 +23,8 @@ export default function page() {
                 <div className="border-glow-cyan p-1 relative">
                     <iframe
                         src="/map/map.html"
-                        height="600"
-                        width="800"
                         title="UAP Sighting Map"
-                        className="max-w-full"
+                        className="w-[min(1100px,94vw)] h-[72vh] min-h-[560px] block"
                     />
                     <div className="absolute top-2 right-2 bg-cyber-darker/80 border border-cyber-yellow/30 px-3 py-1">
                         <span className="font-sharetech text-cyber-yellow text-xs uppercase tracking-widest animate-neon-pulse">Live</span>

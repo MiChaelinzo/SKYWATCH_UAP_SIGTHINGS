@@ -1,10 +1,12 @@
 // Map clustering API — bbox/zoom aggregation, replaces downloading the
 // 23.7 MB public/map/hatch_udb.json in the browser.
 //
-// GET /api/map?bbox=minLng,minLat,maxLng,maxLat&zoom=2&dataset=updb|hatch|all
+// GET /api/map?bbox=minLng,minLat,maxLng,maxLat&zoom=2&dataset=updb,hatch,bluebook
+// (dataset=all selects every mappable dataset; ?recentOnly=1 returns the
+// latest UPDB reports with coordinates for the recent-sightings panel.)
 //
-// Datasets:
-// - updb: live TiDB UAPSIGHTINGS_1.uapsightings_1 (has latitude/longitude),
+// Datasets with coordinates:
+// - updb: live TiDB UAPSIGHTINGS_1.uapsightings_1 (latitude/longitude),
 //   aggregated in SQL with GROUP BY ROUND(lat, p), ROUND(lng, p).
 // - hatch: the HATCH table has no known lat/lng columns (coords live in its
 //   unverified `key_vals` blob), so hatch is served from the precomputed
@@ -12,6 +14,9 @@
 //   hatch_udb.json by scripts/build-hatch-map-points.py) and aggregated in
 //   memory with the same precision rules. Regenerate that file if the HATCH
 //   source data changes; it is not live.
+// - bluebook: live TiDB BLUEBOOK.bluebook_cases (lat/lon, place, admin1,
+//   country_code, year/month, title), aggregated in SQL like updb.
+// Main and GEIPAN have no coordinate columns, so they cannot be plotted.
 // Datasets overlap, so counts are records per dataset, not unique sightings.
 //
 // zoom < 10  -> { mode: 'clusters', clusters: [{ lat, lng, count, dataset }] }
@@ -27,6 +32,8 @@ import hatchPoints from './hatch-points.json';
 export const config = { maxDuration: 60 };
 
 const UPDB_TABLE = 'UAPSIGHTINGS_1.uapsightings_1';
+const BLUEBOOK_TABLE = 'BLUEBOOK.bluebook_cases';
+const MAPPABLE = ['updb', 'hatch', 'bluebook'];
 const CLUSTER_CAP = 2000;
 const POINT_CAP = 500;
 const POINT_ZOOM = 10;
@@ -67,13 +74,13 @@ function inBbox(lat, lng, bbox) {
 }
 
 // SQL fragment + values for the bbox against latitude/longitude columns.
-function bboxSql(bbox) {
+function bboxSql(bbox, latCol = 'latitude', lngCol = 'longitude') {
   const lng =
     bbox.minLng <= bbox.maxLng
-      ? 'longitude BETWEEN ? AND ?'
-      : '(longitude >= ? OR longitude <= ?)';
+      ? `${lngCol} BETWEEN ? AND ?`
+      : `(${lngCol} >= ? OR ${lngCol} <= ?)`;
   return {
-    sql: `latitude BETWEEN ? AND ? AND ${lng}`,
+    sql: `${latCol} BETWEEN ? AND ? AND ${lng}`,
     values: [bbox.minLat, bbox.maxLat, bbox.minLng, bbox.maxLng],
   };
 }
@@ -111,7 +118,7 @@ async function fetchUpdb(bbox, zoom, cap) {
       const [rows] = await connection.query(
         `SELECT ROUND(latitude, 5) AS lat, ROUND(longitude, 5) AS lng,
                 city, country, DATE_FORMAT(date, '%Y-%m-%d') AS date,
-                source, LEFT(description, 240) AS description
+                source, '' AS shape, LEFT(description, 240) AS description
          FROM ${UPDB_TABLE}
          WHERE ${VALID_COORDS} AND ${box.sql}
          ORDER BY date DESC LIMIT ${cap + 1}`,
@@ -157,6 +164,103 @@ async function fetchUpdb(bbox, zoom, cap) {
   }
 }
 
+
+const BB_LAT = 'CAST(lat AS DECIMAL(10,6))';
+const BB_LNG = 'CAST(lon AS DECIMAL(10,6))';
+const BB_VALID =
+  "lat IS NOT NULL AND lat <> '' AND lon IS NOT NULL AND lon <> '' " +
+  `AND ${BB_LAT} BETWEEN -90 AND 90 AND ${BB_LNG} BETWEEN -180 AND 180 ` +
+  `AND NOT (${BB_LAT} = 0 AND ${BB_LNG} = 0)`;
+
+function dbConnection() {
+  return mysql.createConnection({
+    host: process.env.DB_HOST,
+    port: 4000,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME,
+    ssl: { minVersion: 'TLSv1.2', rejectUnauthorized: true },
+    connectTimeout: 10000,
+  });
+}
+
+async function fetchBluebook(bbox, zoom, cap) {
+  let connection;
+  try {
+    connection = await dbConnection();
+    const box = bboxSql(bbox, BB_LAT, BB_LNG);
+    const [[counts]] = await connection.query(
+      `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN ${box.sql} THEN 1 ELSE 0 END) AS inView
+       FROM ${BLUEBOOK_TABLE} WHERE ${BB_VALID}`,
+      box.values
+    );
+    const base = { total: Number(counts.total), inView: Number(counts.inView || 0) };
+    if (zoom >= POINT_ZOOM) {
+      const [rows] = await connection.query(
+        `SELECT ROUND(${BB_LAT}, 5) AS lat, ROUND(${BB_LNG}, 5) AS lng,
+                place AS city, admin1 AS location, country_code AS country,
+                CONCAT_WS('-', year, LPAD(month, 2, '0')) AS date,
+                'Project Blue Book' AS source, '' AS shape,
+                LEFT(title, 240) AS description
+         FROM ${BLUEBOOK_TABLE}
+         WHERE ${BB_VALID} AND ${box.sql}
+         ORDER BY year DESC, month DESC LIMIT ${cap + 1}`,
+        box.values
+      );
+      return {
+        ...base,
+        truncated: rows.length > cap,
+        points: rows.slice(0, cap).map((r) => ({
+          ...r, lat: Number(r.lat), lng: Number(r.lng), dataset: 'bluebook',
+        })),
+      };
+    }
+    const p = precisionForZoom(zoom);
+    const [rows] = await connection.query(
+      `SELECT ROUND(AVG(${BB_LAT}), 5) AS lat, ROUND(AVG(${BB_LNG}), 5) AS lng,
+              COUNT(*) AS count
+       FROM ${BLUEBOOK_TABLE}
+       WHERE ${BB_VALID} AND ${box.sql}
+       GROUP BY ROUND(${BB_LAT}, ${p}), ROUND(${BB_LNG}, ${p})
+       ORDER BY count DESC LIMIT ${cap + 1}`,
+      box.values
+    );
+    return {
+      ...base,
+      truncated: rows.length > cap,
+      clusters: rows.slice(0, cap).map((r) => ({
+        lat: Number(r.lat), lng: Number(r.lng),
+        count: Number(r.count), dataset: 'bluebook',
+      })),
+    };
+  } finally {
+    if (connection) await connection.end().catch(() => {});
+  }
+}
+
+// Latest UPDB reports that have coordinates (the dataset's most recent
+// entries, not live reports) for the recent-sightings pulse/list.
+async function fetchRecent(limit = 12) {
+  let connection;
+  try {
+    connection = await dbConnection();
+    const [rows] = await connection.query(
+      `SELECT ROUND(latitude, 5) AS lat, ROUND(longitude, 5) AS lng,
+              city, country, DATE_FORMAT(date, '%Y-%m-%d') AS date,
+              source, '' AS shape, LEFT(description, 240) AS description
+       FROM ${UPDB_TABLE}
+       WHERE ${VALID_COORDS} AND date IS NOT NULL AND date <= CURDATE()
+       ORDER BY date DESC LIMIT ${limit}`
+    );
+    return rows.map((r) => ({
+      ...r, lat: Number(r.lat), lng: Number(r.lng), dataset: 'updb',
+    }));
+  } finally {
+    if (connection) await connection.end().catch(() => {});
+  }
+}
+
 function fetchHatch(bbox, zoom, cap) {
   const { lat, lng, date, loc, desc } = hatchPoints;
   const base = { total: lat.length, inView: 0 };
@@ -180,6 +284,7 @@ function fetchHatch(bbox, zoom, cap) {
         country: '',
         date: date[j],
         source: 'Hatch',
+        shape: '',
         description: desc[j],
         dataset: 'hatch',
       });
@@ -215,6 +320,20 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ status: 'error', error: 'GET only' });
   }
+  if (req.query.recentOnly === '1') {
+    try {
+      const recent = await fetchRecent(12);
+      res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
+      return res.status(200).json({
+        status: 'success',
+        recent,
+        note: 'Most recent UPDB reports with coordinates in the dataset.',
+      });
+    } catch (error) {
+      console.error('Map recent error:', error.message);
+      return res.status(502).json({ status: 'error', error: 'Recent sightings temporarily unavailable' });
+    }
+  }
   const bbox = parseBbox(req.query.bbox);
   if (!bbox) {
     return res.status(400).json({
@@ -223,64 +342,59 @@ export default async function handler(req, res) {
     });
   }
   const zoom = Math.max(0, Math.min(16, parseInt(req.query.zoom, 10) || 2));
-  const dataset = ['updb', 'hatch', 'all'].includes(req.query.dataset)
-    ? req.query.dataset
-    : 'all';
+  const raw = String(req.query.dataset || 'all');
+  const selected = raw === 'all'
+    ? MAPPABLE
+    : [...new Set(raw.split(',').map((d) => d.trim()).filter((d) => MAPPABLE.includes(d)))];
+  if (!selected.length) {
+    return res.status(400).json({
+      status: 'error',
+      error: 'dataset must be all or a comma list of updb,hatch,bluebook',
+    });
+  }
   const mode = zoom >= POINT_ZOOM ? 'points' : 'clusters';
   const totalCap = mode === 'points' ? POINT_CAP : CLUSTER_CAP;
-  const cap = dataset === 'all' ? Math.floor(totalCap / 2) : totalCap;
+  const cap = Math.max(50, Math.floor(totalCap / selected.length));
 
   const datasets = {};
   const items = [];
-  let warning;
+  const warnings = [];
+  const fetchers = { updb: fetchUpdb, hatch: fetchHatch, bluebook: fetchBluebook };
 
-  if (dataset !== 'updb') {
-    const hatch = fetchHatch(bbox, zoom, cap);
-    datasets.hatch = {
-      total: hatch.total,
-      inView: hatch.inView,
-      returned: hatch[mode].length,
-      truncated: hatch.truncated,
-    };
-    items.push(...hatch[mode]);
-  }
-
-  if (dataset !== 'hatch') {
+  for (const ds of selected) {
     try {
-      const updb = await fetchUpdb(bbox, zoom, cap);
-      datasets.updb = {
-        total: updb.total,
-        inView: updb.inView,
-        returned: updb[mode].length,
-        truncated: updb.truncated,
+      const result = await fetchers[ds](bbox, zoom, cap);
+      datasets[ds] = {
+        total: result.total,
+        inView: result.inView,
+        returned: result[mode].length,
+        truncated: result.truncated,
       };
-      items.push(...updb[mode]);
+      items.push(...result[mode]);
     } catch (error) {
-      console.error('Map updb error:', error.message);
-      if (dataset === 'updb') {
-        return res
-          .status(502)
-          .json({ status: 'error', error: 'Map data temporarily unavailable' });
+      console.error(`Map ${ds} error:`, error.message);
+      if (selected.length === 1) {
+        return res.status(502).json({ status: 'error', error: 'Map data temporarily unavailable' });
       }
-      // dataset=all: degrade to hatch-only rather than failing the map.
-      warning = 'UPDB dataset temporarily unavailable; showing HATCH only.';
-      datasets.updb = { total: null, inView: null, returned: 0, truncated: false };
+      warnings.push(`${ds.toUpperCase()} temporarily unavailable.`);
+      datasets[ds] = { total: null, inView: null, returned: 0, truncated: false };
     }
   }
 
   res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
   return res.status(200).json({
     status: 'success',
-    dataset,
+    dataset: selected.join(','),
     zoom,
     mode,
     bbox,
     datasets,
-    ...(warning ? { warning } : {}),
+    ...(warnings.length ? { warning: warnings.join(' ') } : {}),
     note:
-      'UPDB is live from TiDB; HATCH coordinates are a precomputed extract ' +
-      'of hatch_udb.json (the HATCH table has no lat/lng columns). ' +
-      'Datasets overlap, so counts are records, not unique sightings.',
+      'UPDB and Project Blue Book are live from TiDB; HATCH coordinates are ' +
+      'a precomputed extract of hatch_udb.json. Main and GEIPAN have no ' +
+      'coordinate columns and cannot be plotted. Datasets overlap, so ' +
+      'counts are records, not unique sightings.',
     [mode]: items,
   });
 }
