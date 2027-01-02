@@ -64,12 +64,13 @@ Main + GEIPAN have no coordinates, so they cannot be plotted.
 Datasets overlap — counts are records, not unique sightings.</div>
 </div>
 <script>
-// Live colour map: CARTO Voyager colour tiles (keyless, OSM data), with
+// Live colour map: Esri World Street Map colour tiles (keyless; CARTO
+// Voyager now watermarks tiles API KEY REQUIRED), with
 // Esri satellite + dark alternatives. Data: /api/map (bbox/zoom
 // aggregation over UPDB + HATCH + Project Blue Book).
-const colour=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{
-attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-subdomains:'abcd',maxZoom:19});
+const colour=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{
+attribution:'Tiles &copy; Esri — Esri, DeLorme, NAVTEQ, TomTom, Intermap, iPC, USGS, FAO, NPS, NRCAN, GeoBase, Kadaster NL, Ordnance Survey, Esri Japan, METI, Esri China (Hong Kong), swisstopo, MapmyIndia, © OpenStreetMap contributors, and the GIS User Community',
+maxZoom:18});
 const satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{
 attribution:'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics',maxZoom:18});
 const dark=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{
