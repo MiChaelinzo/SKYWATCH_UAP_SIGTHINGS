@@ -64,7 +64,7 @@ export default function Page() {
           </h2>
           <p className="text-lg text-gray-400 text-justify py-4 tracking-wider font-rajdhani leading-relaxed">
             SkyWatch is a platform for exploring reported Unidentified Aerial Phenomena (UAP) sightings.
-            It brings together {sightingCount ? sightingCount.toLocaleString() : '206,148'} records across {datasetCount} datasets (including France&apos;s GEIPAN and Project Blue Book) with AI Sentinel analysis and search.
+            It brings together {sightingCount ? sightingCount.toLocaleString() : '474,164'} records across {datasetCount} datasets (including France&apos;s GEIPAN and Project Blue Book) with AI Sentinel analysis and search.
             Datasets overlap, so the total is records across datasets, not unique sightings. SKYWATCH Pro ($4.99/month) unlocks the Global Map, News, Add Sighting, Official Releases, and Sentinel Pro.
           </p>
 

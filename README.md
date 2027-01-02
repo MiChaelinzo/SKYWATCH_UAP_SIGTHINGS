@@ -164,11 +164,11 @@ For more detailed instructions, refer to the [project's README file](https://git
 
 ### 🛸🚀 SkyWatch: The Global UAP Sightings Database 
 
-###### 🛸🌠👽 SkyWatch is a platform for exploring reported Unidentified Aerial Phenomena (UAP) sightings. It brings together 206,148 records across 5 datasets (Main, UPDB/Beta, HATCH, GEIPAN, and Project Blue Book) with AI Sentinel analysis and search. Datasets overlap, so the total is records across datasets, not unique sightings. SKYWATCH Pro ($4.99/month) unlocks the Global Map, News, Add Sighting, Official Releases, and Sentinel Pro.
+###### 🛸🌠👽 SkyWatch is a platform for exploring reported Unidentified Aerial Phenomena (UAP) sightings. It brings together 474,164 records across 5 datasets (Main, UPDB/Beta, HATCH, GEIPAN, and Project Blue Book) with AI Sentinel analysis and search. Datasets overlap, so the total is records across datasets, not unique sightings. SKYWATCH Pro ($4.99/month) unlocks the Global Map, News, Add Sighting, Official Releases, and Sentinel Pro.
 
 ## 🗣️ Elevator Pitch:
 
-SkyWatch is a platform for exploring reported Unidentified Aerial Phenomena (UAP) sightings: 206,148 records across 5 datasets (datasets overlap, so that is records, not unique sightings), AI Sentinel analysis, and a $4.99/month Pro tier for the Global Map, News, Add Sighting, Official Releases, and Sentinel Pro.
+SkyWatch is a platform for exploring reported Unidentified Aerial Phenomena (UAP) sightings: 474,164 records across 5 datasets (datasets overlap, so that is records, not unique sightings), AI Sentinel analysis, and a $4.99/month Pro tier for the Global Map, News, Add Sighting, Official Releases, and Sentinel Pro.
 
 ## 💡 Inspiration
 
@@ -180,7 +180,7 @@ SkyWatch is a platform for exploring reported Unidentified Aerial Phenomena (UAP
 
 SkyWatch is a web app (deployed on Vercel) that offers:
 
-* **UAP Sightings Database:** 206,148 records across 5 datasets (Main 134,941; UPDB/Beta 39,202; HATCH 18,116; Project Blue Book 10,622; GEIPAN 3,267), stored on TiDB Cloud. Datasets overlap, so the total is records, not unique sightings. Plus 52 official releases and 44 government programme reference records.
+* **UAP Sightings Database:** 474,164 records across 5 datasets (Main 134,941; UPDB/Beta 307,218; HATCH 18,116; Project Blue Book 10,622; GEIPAN 3,267), stored on TiDB Cloud. Datasets overlap, so the total is records, not unique sightings. Plus 52 official releases and 44 government programme reference records.
 * **SKYWATCH Pro:** $4.99/month subscription unlocking Global Map, News, Add Sighting (GPS + media links, pending moderation), Official Releases, and Sentinel Pro, with a unique per-subscriber access code.
 * **Interactive Map:** A 3D globe visually displays sighting locations, with links to detailed reports and Google Maps integration.
 * **AI Image Generation:** Users can input sighting details, and the app generates realistic UAP images using SDXL 0.9, enhancing data visualization and analysis.

@@ -4,7 +4,7 @@ import Navbar from '@/components/Navbar'
 const SITE_URL = 'https://skywatch-uap-sigthings.vercel.app'
 const TITLE = 'SKYWATCH — UAP Sightings Database & Map'
 const DESCRIPTION =
-  'Explore 206,148 UAP sighting records across 5 datasets, including GEIPAN and Project Blue Book. Search sightings, ask Sentinel AI, and unlock the map, news and official releases with SKYWATCH Pro for $4.99/month.'
+  'Explore 474,164 UAP sighting records across 5 datasets, including GEIPAN and Project Blue Book. Search sightings, ask Sentinel AI, and unlock the map, news and official releases with SKYWATCH Pro for $4.99/month.'
 
 export const metadata = {
   metadataBase: new URL(SITE_URL),
@@ -75,7 +75,7 @@ const structuredData = {
       '@type': 'Dataset',
       name: 'SKYWATCH UAP sighting records',
       description:
-        '206,148 records across 5 overlapping UAP sighting datasets, including GEIPAN and Project Blue Book. Records across datasets are not unique sightings.',
+        '474,164 records across 5 overlapping UAP sighting datasets, including GEIPAN and Project Blue Book. Records across datasets are not unique sightings.',
       url: SITE_URL,
       creator: { '@type': 'Organization', name: 'CyberWorld' },
       isAccessibleForFree: true,
