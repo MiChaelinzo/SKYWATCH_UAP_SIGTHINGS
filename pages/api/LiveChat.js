@@ -1,7 +1,12 @@
+import { clientIp, rateLimited } from '../../lib/rateLimit';
 // pages/api/LiveChat.js
 // API endpoint placeholder for Live Video Chat signaling (WebRTC and potentially media server related)
 
 export default async function handler(req, res) {
+    res.setHeader('Cache-Control', 'no-store');
+    if (rateLimited('live-chat', clientIp(req), 60, 60 * 1000)) {
+        return res.status(429).json({ error: 'Too many requests.' });
+    }
     if (req.method === 'POST') {
         // --- WebRTC Video Chat Signaling (Example: Initiate Call/Offer) ---
         // In a real WebRTC video chat implementation, this endpoint could be used for:
@@ -18,7 +23,6 @@ export default async function handler(req, res) {
         }
 
         console.log(`Received video chat signaling message of type '${type}' from ${callerId} to ${calleeId} in call ${callId || 'N/A'}`);
-        console.log("Message details:", req.body);
 
         // --- Placeholder: Signaling Logic ---
         // In a real implementation, you would:

@@ -350,6 +350,10 @@ async function resolveBluebook(connection) {
 }
 
 export default async function handler(req, res) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.setHeader('Allow', ['GET', 'HEAD']);
+    return res.status(405).json({ status: 'error', error: 'Method not allowed' });
+  }
   const dataset = ['main', 'updb', 'hatch', 'geipan', 'bluebook', 'ufosint', 'all'].includes(req.query.dataset)
     ? req.query.dataset
     : 'main';

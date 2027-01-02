@@ -1,8 +1,13 @@
 import mysql from 'mysql2/promise';
 import { verifyProCode } from '../../../lib/proAccess';
+import { clientIp, rateLimited } from '../../../lib/rateLimit';
 
 export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (rateLimited('add-sighting', clientIp(req), 20, 60 * 60 * 1000)) {
+    return res.status(429).json({ error: 'Too many submissions. Please wait and try again later.' });
+  }
   if (!(await verifyProCode(req.body?.proCode))) {
     return res.status(403).json({ error: 'Add Sighting is SKYWATCH Pro only. Subscribe on the Pro page and enter your unique code.' });
   }
@@ -16,8 +21,22 @@ export default async function handler(req, res) {
       (lng !== null && (!Number.isFinite(lng) || lng < -180 || lng > 180))) {
     return res.status(400).json({ error: 'GPS latitude must be -90 to 90 and longitude -180 to 180.' });
   }
-  if (media_url && !/^https:\/\/.+/i.test(String(media_url).trim())) {
-    return res.status(400).json({ error: 'Image/video evidence must be an https:// link.' });
+  const textCaps = { event_date_time: 64, state_provinces: 120, shape: 120, duration: 64, posted: 64 };
+  for (const [field, cap] of Object.entries(textCaps)) {
+    const value = req.body?.[field];
+    if (value != null && (typeof value !== 'string' || value.length > cap)) {
+      return res.status(400).json({ error: `${field} must be text of at most ${cap} characters.` });
+    }
+  }
+  if (typeof city !== 'string' || typeof summary !== 'string') {
+    return res.status(400).json({ error: 'City and summary must be text.' });
+  }
+  if (media_url) {
+    let parsed = null;
+    try { parsed = new URL(String(media_url).trim()); } catch { parsed = null; }
+    if (!parsed || parsed.protocol !== 'https:' || String(media_url).trim().length > 1024) {
+      return res.status(400).json({ error: 'Image/video evidence must be an https:// link.' });
+    }
   }
   let connection;
   try {

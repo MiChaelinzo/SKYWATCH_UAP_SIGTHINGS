@@ -1,7 +1,12 @@
+import { clientIp, rateLimited } from '../../lib/rateLimit';
 // pages/api/screenShare.js
 // API endpoint placeholder for screen sharing signaling (WebRTC related)
 
 export default async function handler(req, res) {
+    res.setHeader('Cache-Control', 'no-store');
+    if (rateLimited('screen-share', clientIp(req), 60, 60 * 1000)) {
+        return res.status(429).json({ error: 'Too many requests.' });
+    }
     if (req.method === 'POST') {
         // --- WebRTC Screen Share Signaling (Example: Initiate Offer) ---
         // In a real WebRTC screen sharing implementation, this endpoint could be used for:
@@ -17,7 +22,6 @@ export default async function handler(req, res) {
         }
 
         console.log(`Received screen share signaling message of type '${type}' from ${senderId} to ${receiverId} in session ${sessionId || 'N/A'}`);
-        console.log("Message details:", req.body);
 
         // --- Placeholder: Signaling Logic ---
         // In a real implementation, you would:

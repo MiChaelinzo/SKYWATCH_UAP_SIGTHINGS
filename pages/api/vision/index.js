@@ -93,6 +93,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: `Method ${req.method} Not Allowed` });
   }
 
+  res.setHeader('Cache-Control', 'no-store');
   const ip =
     (req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
     req.socket?.remoteAddress ||
@@ -159,6 +160,5 @@ export default async function handler(req, res) {
   return res.status(502).json({
     error:
       'Sentinel Vision is temporarily unavailable — the free vision models are busy or rate-limited. Please try again in a few minutes.',
-    detail: errors.join(' | '),
   });
 }

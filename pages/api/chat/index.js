@@ -9,6 +9,7 @@
 
 import mysql from 'mysql2/promise';
 import { verifyProCode } from '../../../lib/proAccess';
+import { clientIp, rateLimited } from '../../../lib/rateLimit';
 
 export const config = { maxDuration: 60 };
 
@@ -342,6 +343,11 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: `Method ${req.method} Not Allowed` });
   }
 
+  res.setHeader('Cache-Control', 'no-store');
+  if (rateLimited('sentinel-chat', clientIp(req), 30, 60 * 1000)) {
+    return res.status(429).json({ error: 'Too many questions — please wait a minute and try again.' });
+  }
+
   const pro = req.body?.model === 'sentinel-pro';
   if (pro && !(await verifyProCode(req.body?.proCode))) {
     return res.status(403).json({
@@ -425,6 +431,5 @@ export default async function handler(req, res) {
 
   return res.status(502).json({
     error: 'Sentinel is temporarily unavailable on the free models. Please try again in a minute.',
-    detail: errors.join(' | '),
   });
 }
