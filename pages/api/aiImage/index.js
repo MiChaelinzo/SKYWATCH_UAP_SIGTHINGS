@@ -1,5 +1,5 @@
 import Replicate from 'replicate';
-import { clientIp, rateLimited } from '../../lib/rateLimit';
+import { clientIp, rateLimited } from '../../../lib/rateLimit';
 
 // Paid upstream (Replicate): keep this tightly rate-limited per IP so the
 // public demo cannot be used to run up generation costs.
